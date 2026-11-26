@@ -142,6 +142,13 @@ class TestScheduleArithmetic(unittest.TestCase):
         self.assertNotIn("-le 19800", self.blob,
                          "the cap lives in daily_window.MAX_SLEEP, not the shell")
 
+    def test_the_sleep_cap_can_absorb_both_tolerances(self):
+        for mod in (flights, cnh_cny):
+            self.assertGreater(
+                daily_window.MAX_SLEEP,
+                datetime.timedelta(hours=mod.SAMPLE_TOL_H),
+                f"{mod.LINE}: a cap inside its tolerance cannot absorb a delay")
+
     def test_the_relay_has_the_intended_attempt_hours(self):
         self.assertEqual(support.cron_hours(self.daily),
                          [9, 11, 13, 15, 17, 18])
