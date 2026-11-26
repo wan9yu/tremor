@@ -1,15 +1,14 @@
 """flights sample-hour guard (R25 follow-up, sleep-to-target scheme).
 
 flights is a concurrent SNAPSHOT scored against a baseline built at a fixed hour;
-daily.yml sleeps to 22:30Z so the sample lands there, and on the rare run delayed
-PAST the sleep window this guard refuses the off-hour reading rather than score a
-diurnal trough as a flight drop. The guard is a COLLECTION-time decision (never a
+daily.yml's relay sleeps to 22:30Z so the sample lands there, and on the rare
+attempt that cannot reach the window this guard refuses the off-hour reading
+rather than score a diurnal trough as a flight drop. The guard is a COLLECTION-time decision (never a
 scoring attr), frozen into the stored raw as dark. These test the pure helpers and
 read no committed record, so they are safe in the pre-collect gate.
 """
 import datetime
 import os
-import re
 import sys
 import unittest
 
@@ -20,6 +19,7 @@ import collect
 import support
 from fetchers import cnh_cny
 from fetchers import flights
+from tools import daily_window  # noqa: E402  (ROOT set above)
 
 
 def _dt(H, M=0, S=0):
@@ -102,54 +102,49 @@ class TestFlightsDeclaration(unittest.TestCase):
 
 
 class TestScheduleArithmetic(unittest.TestCase):
-    """cron hour, sleep target and wait cap are three numbers that must agree.
+    """The relay's attempts, sleep cap and target are three numbers that must agree.
 
-    They are declared in two files and bound by nothing else: a cron edit alone
-    silently pushes every collection outside the guard's tolerance, which darks
-    the line daily while the whole suite stays green.
+    The old single-cron surface (17:00Z + a 19800s shell cap) is gone: the cap
+    and the target now live in tools/daily_window.py, and the workflow consumes
+    its sleep:<sec> decision. These bind the helper to the fetcher contract and
+    to the 6h job limit, so a cap or target edit cannot silently dark the line.
     """
 
     def setUp(self):
         self.daily = os.path.join(ROOT, ".github/workflows/daily.yml")
         self.blob = "\n".join(support.workflow_run_steps(self.daily))
-        target_h, target_m = re.search(r"today (\d\d):(\d\d):\d\d", self.blob).groups()
-        self.target = int(target_h) + int(target_m) / 60
 
-    def test_the_wait_cap_equals_the_gap_between_cron_and_target(self):
-        (cron_h,) = support.cron_hours(self.daily)
-        cap = int(re.search(r"-le\s+(\d+)", self.blob).group(1))
-        self.assertEqual(cap, int(round((self.target - cron_h) * 3600)),
-                         "the sleep cap must equal the cron-to-target gap")
+    def test_the_sleep_cap_leaves_room_under_the_job_limit(self):
+        """A GitHub-hosted job is killed at 6h; the DAY must be committed first.
 
-    def test_the_sleep_target_is_the_module_target(self):
-        self.assertEqual(self.target, flights.SAMPLE_TARGET_UTC_H)
-
-    def test_the_head_start_leaves_room_under_the_job_limit(self):
-        """A GitHub-hosted job is killed at 6h; the DAY must be committed before that.
-
-        Runtime is ``22:30Z - creation`` + the work after the sleep, so a run
-        created exactly on the cron slot is the worst case: it sleeps the whole
-        head-start. The day is made durable by the "Commit the day" step, which
-        runs right after collection and before every derive/audit step, so the
-        reserve this guards is sleep-to-commit, not sleep-to-finish. Measured:
-        post-sleep work to the end of the run was 1.1-2.4 min across 63 runs
-        (internal/plans/evidence-2026-11-07/daily-runs.json), and the collect
-        loop's own timeouts bound the pathological case well inside this reserve.
+        The cap is the worst case: an attempt created exactly MAX_SLEEP before
+        the target sleeps the whole cap. The day is made durable by the "Commit
+        the day" step, which runs right after collection and before every
+        derive/audit step, so the reserve this guards is sleep-to-commit, not
+        sleep-to-finish. Measured: post-sleep work to the end of the run was
+        1.1-2.4 min across 63 runs (internal/plans/evidence-2026-11-07/daily-runs.json).
         """
-        (cron_h,) = support.cron_hours(self.daily)
-        job_limit_min = 6 * 60
-        head_start_min = (self.target - cron_h) * 60
-        reserve = job_limit_min - head_start_min
+        reserve = datetime.timedelta(hours=6) - daily_window.MAX_SLEEP
         self.assertGreaterEqual(
-            reserve, 25,
-            f"a {head_start_min:.0f} min head-start leaves only "
-            f"{reserve:.0f} min of the 6h job limit for collection and the "
-            f"commit that makes the day durable")
+            reserve, datetime.timedelta(minutes=25),
+            f"a {daily_window.MAX_SLEEP} cap leaves only {reserve} of the 6h "
+            f"job limit for collection and the commit that makes the day durable")
 
-    def test_the_head_start_exceeds_the_tolerance(self):
-        (cron_h,) = support.cron_hours(self.daily)
-        self.assertGreater(flights.SAMPLE_TARGET_UTC_H - cron_h, flights.SAMPLE_TOL_H,
-                           "a head-start inside the tolerance cannot absorb any queue delay")
+    def test_the_target_is_the_module_target(self):
+        target = daily_window.target_for(datetime.date(2026, 11, 27))
+        self.assertEqual(target.hour + target.minute / 60,
+                         flights.SAMPLE_TARGET_UTC_H)
+        self.assertEqual(target.tzinfo, datetime.timezone.utc)
+
+    def test_the_workflow_consumes_the_helper_decision(self):
+        self.assertIn("tools/daily_window.py", self.blob)
+        self.assertIn("${DECISION#sleep:}", self.blob)
+        self.assertNotIn("-le 19800", self.blob,
+                         "the cap lives in daily_window.MAX_SLEEP, not the shell")
+
+    def test_the_relay_has_the_intended_attempt_hours(self):
+        self.assertEqual(support.cron_hours(self.daily),
+                         [9, 11, 13, 15, 17, 18])
 
 
 class TestCnhCnyDeclaresTheGuard(unittest.TestCase):

@@ -63,12 +63,15 @@ def cron_hours(path):
     pre-collect gate, which may only use the stdlib, and a dependency here
     would fail the daily run before a single row is written.
 
-    Captures only the FIRST hour field of each ``cron:`` line — a multi-hour
-    field such as ``"0 2,8,14,20 * * *"`` (intraday.yml) yields just its first
-    hour, not the full list. That is enough for the single-hour daily cron
-    this helper exists to bind; it does not parse comma-separated hour lists.
+    Captures the whole hour field and splits comma-separated lists: the daily
+    relay's ``7 9,11,13,15,17,18 * * *`` yields all six attempts, and the
+    intraday's ``0 2,8,14,20 * * *`` yields all four samples. A single-hour
+    field still yields a one-element list.
     """
-    return [int(m) for m in re.findall(r'cron:\s*["\']?\s*\d+\s+(\d+)', _read(path))]
+    hours = []
+    for field in re.findall(r'cron:\s*["\']?\s*\d+\s+([\d,]+)', _read(path)):
+        hours.extend(int(h) for h in field.split(","))
+    return hours
 
 
 def workflow_run_steps(path):

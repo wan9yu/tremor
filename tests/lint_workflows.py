@@ -30,7 +30,7 @@ import unittest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-import support
+import support  # noqa: E402  (tests/ is on sys.path under discover)
 
 WORKFLOWS_DIR = os.path.join(ROOT, ".github", "workflows")
 
@@ -127,11 +127,11 @@ class TestWorkflowsPassAStructuralSanityScan(unittest.TestCase):
 
 
 class TestNoStaleTwentyTwoZeroDailyRunPhrasing(unittest.TestCase):
-    """Guard against the stale "22:00 daily run" comment class: daily.yml
-    fires at 17:00Z and sleeps to the 22:30Z collection target (see
-    daily.yml's own "Sleep until the 22:30Z sample target" step) — there has
-    never been a 22:00 daily run. A comment naming one names a schedule that
-    does not exist."""
+    """Guard against the stale "22:00 daily run" comment class: daily.yml's
+    relay attempts sleep to the 22:30Z collection target (see daily.yml's own
+    "Sleep until the 22:30Z sample target" step) — there has never been a
+    22:00 daily run. A comment naming one names a schedule that does not
+    exist."""
 
     def test_no_workflow_names_a_22_00_daily_run(self):
         for name in _workflow_files():

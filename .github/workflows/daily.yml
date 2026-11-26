@@ -2,23 +2,29 @@ name: tremor daily
 
 on:
   schedule:
-    # Fire EARLY (17:00Z) and sleep to the 22:30Z sample target below. GitHub-Actions
-    # queue latency is one-sided (jobs start late, never early), so a head-start plus a
-    # sleep makes the collection land at a FIXED hour — flights is a concurrent snapshot
-    # and a mistimed sample reads the diurnal cycle as a flight change (R25). Collection
-    # still happens ~22:30Z = 06:30 China (after the onshore FX close); the row date is
+    # A relay, not one clock. GitHub creates a scheduled run late by hours,
+    # and the delay is before the run exists: no step inside it can recover
+    # the hour. Each attempt asks tools/daily_window.py whether it can still
+    # reach the 22:30Z target (flights is a concurrent snapshot and a mistimed
+    # sample reads the diurnal cycle as a flight change, R25). The first
+    # attempt that can sleeps to the target and collects; data/summary.csv is
+    # the row guard, so every later attempt exits without collecting. 22:30Z
+    # is also 06:30 China, after the onshore FX close; the row date is
     # unchanged.
     #
-    # The head-start was 4.5h (18:00Z) until 2026-11-07. Over the 99 scheduled runs
-    # from 2026-07-31 the trigger came a median 4.2h late and up to 11.9h late (the
-    # first week of November: median 5.2h over 6 runs), so 19 runs landed past
-    # cnh_cny's +/-0.5h tolerance and 8 past flights' +/-1.5h; each of those became
-    # a dark row. The delay arises before the run exists (all 99 runs started at
-    # their creation time), so no step inside the job can recover it; only a longer
-    # head-start can. 5.5h is the earliest whole-hour slot the 6h job limit allows:
-    # the sleep plus the ~2.4 min of work that follows it stays under 6h.
-    - cron: "0 17 * * *"
-  workflow_dispatch: {}    # allow manual runs (fire 17:00-22:30Z so the sample lands on target)
+    # The two-hour spacing means a d-hour queue delay lands one attempt near
+    # 21:07Z for d=4,6,8,10,12, and the 17/18 attempts close the 0-4h band.
+    # The set spans 0-13h; 5.5h is the longest sleep that fits inside the 6h
+    # job limit. A run that starts past the target still collects (once) so
+    # the day is not lost; the guard darks the snapshot lines if the hour is
+    # too far off.
+    #
+    # History: a single 17:00Z cron with a 5.5h head-start replaced the
+    # 18:00Z 4.5h one on 2026-11-07. On 2026-11-24..26 the queue delay jumped
+    # to 7.8-10.1h and both snapshot lines went dark; the relay is the
+    # response.
+    - cron: "7 9,11,13,15,17,18 * * *"
+  workflow_dispatch: {}    # manual attempt: same window and row guard
 
 permissions:
   contents: write          # commit the day's data back to the repo
@@ -34,12 +40,32 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
+      # The relay's one decision. GitHub creates a scheduled run late by
+      # hours, and the delay is before the run exists; this attempt can only
+      # decide what to do with the time it actually has. tools/daily_window.py
+      # is pure and tested (tests/test_daily_window.py), reads data/summary.csv
+      # as the row guard, and prints exit / sleep:<sec> / collect. An exit
+      # attempt installs nothing; only an attempt that will collect pays for
+      # the gate.
+      - name: Decide whether this attempt can reach the target
+        id: window
+        run: |
+          decision="$(python tools/daily_window.py)"
+          echo "decision=$decision" >> "$GITHUB_OUTPUT"
+          case "$decision" in
+            exit) echo "another attempt owns today's row — exiting"; exit 0 ;;
+            sleep:*|collect) ;;
+            *) echo "unexpected decision: $decision" >&2; exit 1 ;;
+          esac
+
       - uses: actions/setup-python@v6
+        if: steps.window.outputs.decision != 'exit'
         with:
           python-version: "3.12"
           cache: pip
 
       - run: pip install -r requirements.txt
+        if: steps.window.outputs.decision != 'exit'
 
       # The scoring rules are the instrument. If they have drifted, stop before
       # writing a row rather than committing readings judged by broken rules.
@@ -54,33 +80,29 @@ jobs:
       # abort a collection day. (Runs BEFORE the sleep below, so broken rules
       # fail fast without a 5.5h wait.)
       - name: Check the scoring rules
+        if: steps.window.outputs.decision != 'exit'
         run: python -m unittest discover tests
 
-      # Land the collection at the FIXED 22:30Z sample hour. The schedule fires at
-      # 17:00Z to absorb GitHub-Actions queue latency, which is one-sided (jobs start
-      # late, never early). Sleep until today's 22:30:00Z — but only when it is 0-5.5h
-      # ahead (the intended pre-target window), so a run whose queue delay wrapped it
-      # past midnight never sleeps ~20h. A run delayed PAST the window collects
-      # immediately and collect.py's sample-hour guard (any line declaring
-      # SAMPLE_TARGET_UTC_H — today flights and cnh_cny) darks the off-hour read.
-      # 22:30Z is the historical effective sample hour, so the baseline is continuous.
+      # Sleep only when the target is 0-5.5h ahead. tools/daily_window.py has
+      # already rejected a run that is past the target (collect now; the guard
+      # darks an off-hour snapshot) or too early (a later attempt will reach
+      # it), and an existing row (another attempt owns the day). 22:30Z is the
+      # historical effective sample hour, so the baseline stays continuous.
       - name: Sleep until the 22:30Z sample target
+        if: startsWith(steps.window.outputs.decision, 'sleep:')
+        env:
+          DECISION: ${{ steps.window.outputs.decision }}
         run: |
-          export TZ=UTC
-          target=$(date -d 'today 22:30:00' +%s)
-          now=$(date +%s)
-          wait=$(( target - now ))
-          if [ "$wait" -gt 0 ] && [ "$wait" -le 19800 ]; then
-            echo "sleeping ${wait}s until 22:30:00Z"; sleep "$wait"
-          else
-            echo "not in the pre-target window (wait=${wait}s) — collecting now; the guard handles the hour"
-          fi
+          seconds="${DECISION#sleep:}"
+          echo "sleeping ${seconds}s until 22:30:00Z"
+          sleep "$seconds"
 
       - name: Collect today's readings
+        if: steps.window.outputs.decision != 'exit'
         env:
-          # FRED_API_KEY (credit spread) and FINGRID_API_KEY (grid frequency, with
-          # a keyless Statnett fallback) are read from repo Secrets. Flights (keyless
-          # community ADS-B) and the Korea premium need no key.
+          # FRED_API_KEY (credit spread) and FINGRID_API_KEY (grid frequency,
+          # with a keyless Statnett fallback) are read from repo Secrets.
+          # Flights (keyless community ADS-B) and the Korea premium need no key.
           FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
           FINGRID_API_KEY: ${{ secrets.FINGRID_API_KEY }}
         run: python collect.py
@@ -94,6 +116,7 @@ jobs:
       # the cron offset between the two. The commit is dated in China time to
       # match the rows it carries.
       - name: Commit the day
+        if: steps.window.outputs.decision != 'exit'
         run: |
           git config user.name "tremor-bot"
           git config user.email "actions@users.noreply.github.com"
@@ -104,6 +127,7 @@ jobs:
       # and the charts are presentation — a bug in either is worth an alarm,
       # never worth a lost day.
       - name: Derive levels and drifts, render charts, commit
+        if: steps.window.outputs.decision != 'exit'
         run: |
           python tools/level_layer.py
           python tools/drift_layer.py
@@ -113,7 +137,8 @@ jobs:
           python tools/pending.py --markdown >> radar-metrics.md
           python render.py
           tools/ci_push.sh "derived: $(TZ=Asia/Shanghai date +%F)" \
-            charts/ data/levels.csv data/drifts.csv radar-metrics.md docs/data/stuck.csv docs/data/leans.csv
+            charts/ data/levels.csv data/drifts.csv radar-metrics.md \
+            docs/data/stuck.csv docs/data/leans.csv
 
       # VERIFY AFTER COMMITTING, NEVER BEFORE. Several lines are live snapshots
       # with no archive to re-fetch from, so a gate that fails before the commit
@@ -125,10 +150,12 @@ jobs:
       #
       # What this checks: a row written today that cannot be reproduced by the
       # current scorer means the collector and the scorer have drifted apart.
-      # Divergence on OLD rows is expected and ignored — that is the forward-only
-      # rule showing its seams. A deliberate scoring change bumps STABLE_SINCE in
-      # tools/replay.py, which forces the change to be declared, not slipped in.
+      # Divergence on OLD rows is expected and ignored — that is the
+      # forward-only rule showing its seams. A deliberate scoring change bumps
+      # STABLE_SINCE in tools/replay.py, which forces the change to be
+      # declared, not slipped in.
       - name: Audit that today's row replays
+        if: steps.window.outputs.decision != 'exit'
         run: python tools/replay.py --check
 
       # The record audits: replay of every committed row since STABLE_SINCE and
@@ -136,11 +163,13 @@ jobs:
       # which an upstream source can break at any time — which is exactly why
       # they run here, behind the commit, and never in the pre-collect gate.
       - name: Audit the committed record
+        if: steps.window.outputs.decision != 'exit'
         run: python -m unittest discover tests -p "audit_*.py"
 
-      # Presentation, so it audits AFTER the commit for the same reason: a broken
-      # dashboard is worth an alarm, never worth a lost day of data.
+      # Presentation, so it audits AFTER the commit for the same reason: a
+      # broken dashboard is worth an alarm, never worth a lost day of data.
       - name: Audit that the dashboard renders
+        if: steps.window.outputs.decision != 'exit'
         run: node tests/render_smoke.js
 
       # A sample-hour refusal is a written row, not a failed collection. The job
@@ -152,6 +181,7 @@ jobs:
       # stays unchanged. No if: always() — an audit failure must not also
       # open the sample-hour issue.
       - name: Notice a counted sample-hour refusal
+        if: steps.window.outputs.decision != 'exit'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -182,7 +212,7 @@ jobs:
       # switches tremor off with nobody told. Raise one open issue and keep
       # appending to it.
       - name: Raise the alarm on failure
-        if: failure()
+        if: failure() && steps.window.outputs.decision != 'exit'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

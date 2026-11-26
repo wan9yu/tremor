@@ -15,25 +15,29 @@ import support
 
 
 class TestWorkflowParsing(unittest.TestCase):
-    def test_cron_hours_reads_the_daily_schedule(self):
+    def test_cron_hours_reads_the_daily_relay(self):
         hours = support.cron_hours(os.path.join(ROOT, ".github/workflows/daily.yml"))
-        self.assertEqual(hours, [17])
+        self.assertEqual(hours, [9, 11, 13, 15, 17, 18])
 
     def test_run_steps_include_the_sleep_block(self):
         steps = support.workflow_run_steps(os.path.join(ROOT, ".github/workflows/daily.yml"))
         self.assertTrue(any("22:30:00" in s for s in steps))
 
 
+class _Namespace:
+    x = 0
+
+
 class TestStubAttr(unittest.TestCase):
     def test_restores_the_original_value(self):
-        ns = type("N", (), {})()
+        ns = _Namespace()
         ns.x = 1
         with support.stub_attr(ns, "x", 2):
             self.assertEqual(ns.x, 2)
         self.assertEqual(ns.x, 1)
 
     def test_restores_even_when_the_block_raises(self):
-        ns = type("N", (), {})()
+        ns = _Namespace()
         ns.x = 1
         with self.assertRaises(ValueError):
             with support.stub_attr(ns, "x", 2):

@@ -1,0 +1,92 @@
+"""The daily relay's one decision: sleep, collect, or exit.
+
+The decision is pure, but a wrong boundary either collects hours off the fixed
+22:30Z sample hour or skips a day, so the boundaries are pinned here. No
+network, no committed record (the row-exists test uses a temp summary). Gate
+tier: the daily workflow calls this before installing any dependency.
+"""
+import os
+import sys
+import tempfile
+import unittest
+from datetime import date, datetime, timezone
+from pathlib import Path
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+
+from tools import daily_window as dw  # noqa: E402
+
+UTC = timezone.utc
+TODAY = date(2026, 11, 27)          # target: 2026-11-26 22:30Z
+
+
+def _at(day, hour, minute=0, second=0):
+    return datetime(day.year, day.month, day.day, hour, minute, second,
+                    tzinfo=UTC)
+
+
+class TestTargetFor(unittest.TestCase):
+    def test_target_is_the_previous_utc_day_at_2230(self):
+        self.assertEqual(dw.target_for(TODAY),
+                         _at(date(2026, 11, 26), 22, 30))
+
+    def test_target_rolls_back_across_a_month_boundary(self):
+        self.assertEqual(dw.target_for(date(2026, 12, 1)),
+                         _at(date(2026, 11, 30), 22, 30))
+
+
+class TestDecide(unittest.TestCase):
+    def test_an_existing_row_exits_whatever_the_hour(self):
+        self.assertEqual(dw.decide(_at(date(2026, 11, 26), 18), TODAY, True),
+                         ("exit", 0))
+        self.assertEqual(dw.decide(_at(date(2026, 11, 27), 3), TODAY, True),
+                         ("exit", 0))
+
+    def test_the_full_five_and_a_half_hour_window_sleeps(self):
+        self.assertEqual(dw.decide(_at(date(2026, 11, 26), 17), TODAY, False),
+                         ("sleep", 19800))
+
+    def test_one_second_over_the_window_exits(self):
+        now = _at(date(2026, 11, 26), 16, 59, 59)
+        self.assertEqual(dw.decide(now, TODAY, False), ("exit", 0))
+
+    def test_half_an_hour_before_the_target_sleeps_half_an_hour(self):
+        self.assertEqual(dw.decide(_at(date(2026, 11, 26), 22), TODAY, False),
+                         ("sleep", 1800))
+
+    def test_on_the_target_collects(self):
+        self.assertEqual(dw.decide(_at(date(2026, 11, 26), 22, 30), TODAY, False),
+                         ("collect", 0))
+
+    def test_past_the_target_collects_late(self):
+        self.assertEqual(dw.decide(_at(date(2026, 11, 27), 3), TODAY, False),
+                         ("collect", 0))
+
+    def test_more_than_the_window_ahead_exits_for_a_later_attempt(self):
+        # 16:00Z is already the next China date; its target is 6.5h away.
+        self.assertEqual(dw.decide(_at(date(2026, 11, 26), 16), TODAY, False),
+                         ("exit", 0))
+
+    def test_a_missing_row_can_be_filled_late(self):
+        # 10:00Z on the row's China date is 11.5h past its 22:30Z target.
+        self.assertEqual(dw.decide(_at(date(2026, 11, 27), 10), TODAY, False),
+                         ("collect", 0))
+
+
+class TestRowExists(unittest.TestCase):
+    def test_reads_the_summary_date_column(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "summary.csv"
+            path.write_text("date,trembling_count\n2026-11-27,0\n",
+                            encoding="utf-8")
+            self.assertTrue(dw.row_exists("2026-11-27", str(path)))
+            self.assertFalse(dw.row_exists("2026-11-28", str(path)))
+
+    def test_a_missing_summary_is_no_row(self):
+        self.assertFalse(dw.row_exists("2026-11-27",
+                                       "/nonexistent/summary.csv"))
+
+
+if __name__ == "__main__":
+    unittest.main()
