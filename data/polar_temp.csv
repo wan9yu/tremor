@@ -2857,3 +2857,4 @@ date,raw_value,z_score,trembling,direction,source_note,obs_date,status
 2026-11-27,4.695,0.730,0,up,"DMI +80N 2026-11-25: -20.84°C, +4.70°C vs 1958-2002 normal (context line, never counted) [sampled 02:08:20Z]",2026-11-25,scoring
 2026-11-28,7.252,1.607,0,up,"DMI +80N 2026-11-26: -18.67°C, +7.25°C vs 1958-2002 normal (context line, never counted) [sampled 01:34:14Z]",2026-11-26,scoring
 2026-11-29,7.845,1.754,0,up,"DMI +80N 2026-11-27: -18.16°C, +7.84°C vs 1958-2002 normal (context line, never counted) [sampled 22:40:07Z]",2026-11-27,scoring
+2026-11-30,8.054,1.763,0,up,"DMI +80N 2026-11-28: -17.94°C, +8.05°C vs 1958-2002 normal (context line, never counted) [sampled 22:58:32Z]",2026-11-28,scoring

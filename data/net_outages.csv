@@ -1763,3 +1763,4 @@ date,raw_value,z_score,trembling,direction,source_note,obs_date,status
 2026-11-27,,,0,,IODA request failed: ReadTimeout [sampled 00:54:42Z],,dark
 2026-11-28,,,0,,IODA request failed: ReadTimeout [sampled 00:19:19Z],,dark
 2026-11-29,,,0,,IODA HTTP 500 [sampled 22:39:32Z],,dark
+2026-11-30,,,0,,IODA HTTP 500 [sampled 22:57:58Z],,dark
