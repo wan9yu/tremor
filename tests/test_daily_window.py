@@ -91,6 +91,9 @@ class TestRowExists(unittest.TestCase):
         self.assertFalse(dw.row_exists("2026-11-27",
                                        "/nonexistent/summary.csv"))
 
+    def test_row_exists_defaults_to_the_summary(self):
+        self.assertEqual(dw.row_exists.__defaults__, (dw.SUMMARY,))
+
 
 class TestRemaining(unittest.TestCase):
     def test_a_future_target_counts_the_whole_wait(self):
@@ -225,9 +228,6 @@ class TestMainPrintsBothTokens(unittest.TestCase):
             dw.main([])
         self.assertEqual(seen, ["2026-11-27"])
         self.assertEqual(out.getvalue().split(), ["collect", "2026-11-27"])
-
-    def test_row_exists_defaults_to_the_summary(self):
-        self.assertEqual(dw.row_exists.__defaults__, (dw.SUMMARY,))
 
 
 if __name__ == "__main__":

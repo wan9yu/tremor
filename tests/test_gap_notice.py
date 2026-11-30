@@ -118,19 +118,39 @@ class TestSnapshotDark(unittest.TestCase):
     def test_a_weekend_closed_row_is_not_dark(self):
         with tempfile.TemporaryDirectory() as directory:
             _line(directory, "cnh_cny",
-                  [{"date": "2026-11-22", "status": "closed"}])
+                  [{"date": "2026-11-21", "status": "closed"}])
             self.assertFalse(gap_notice.snapshot_dark(
-                "cnh_cny", "2026-11-22", directory))
+                "cnh_cny", "2026-11-21", directory))
 
     def test_a_weekend_sample_refusal_is_dark(self):
         # The sample guard writes its sentence before scoring; a weekend row
         # then lands as closed, not dark, and must still be reported.
         with tempfile.TemporaryDirectory() as directory:
             _line(directory, "cnh_cny",
-                  [{"date": "2026-11-22", "status": "closed",
+                  [{"date": "2026-11-21", "status": "closed",
                     "source_note": ("no reading: sampled +0.7h from the "
                                     "22:30Z target (CI delayed)")}])
             self.assertTrue(gap_notice.snapshot_dark(
+                "cnh_cny", "2026-11-21", directory))
+
+    def test_another_no_reading_note_is_not_dark(self):
+        # A source failure is not the sample-hour refusal; widening the
+        # prefix to "no reading" would turn this into a false report.
+        with tempfile.TemporaryDirectory() as directory:
+            _line(directory, "cnh_cny",
+                  [{"date": "2026-11-21", "status": "closed",
+                    "source_note": ("no reading: fetcher returned a nan — "
+                                    "not scored")}])
+            self.assertFalse(gap_notice.snapshot_dark(
+                "cnh_cny", "2026-11-21", directory))
+
+    def test_a_guard_note_on_another_day_does_not_hit(self):
+        with tempfile.TemporaryDirectory() as directory:
+            _line(directory, "cnh_cny",
+                  [{"date": "2026-11-21", "status": "closed",
+                    "source_note": ("no reading: sampled +0.7h from the "
+                                    "22:30Z target")}])
+            self.assertFalse(gap_notice.snapshot_dark(
                 "cnh_cny", "2026-11-22", directory))
 
     def test_a_dark_row_on_another_day_does_not_hit(self):

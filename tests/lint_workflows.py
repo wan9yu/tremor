@@ -628,7 +628,10 @@ class TestDailyPostSleepRecheck(unittest.TestCase):
     def test_the_recheck_reads_the_published_summary_and_ff_merges(self):
         block = _named_step_blocks(
             support.read_text(_path("daily.yml")))[self._STEP]
-        self.assertIn("ROW_DATE: ${{ steps.window.outputs.row_date }}", block)
+        self.assertRegex(
+            block,
+            r"(?m)^\s+ROW_DATE: \$\{\{ steps\.window\.outputs\.row_date \}\}"
+            r"\s*$")
         self.assertIn("git fetch origin main", block)
         self.assertIn("origin/main:data/summary.csv", block)
         self.assertIn('echo "ROW_EXISTS=1" >> "$GITHUB_ENV"', block)
@@ -645,20 +648,24 @@ class TestDailyPostSleepRecheck(unittest.TestCase):
                               "when the row is already published")
 
 
-class TestDailyWindowDefaults(unittest.TestCase):
-    """The row guard reads the committed summary, not a lookalike path.
+class TestCommittedRecordPaths(unittest.TestCase):
+    """The relay and gap monitor read the committed record, not lookalikes.
 
-    The assertion lives in the lint tier because it names the record
-    directory: a gate test may not assert committed data (see
-    test_side_channel). A wrong default here makes ``row_exists`` swallow
-    FileNotFoundError and report every day absent, so the relay would collect
-    the same day repeatedly."""
+    These live in the lint tier because they name the record directory: a gate
+    test may not assert committed data (see test_side_channel). A wrong root
+    makes ``row_exists`` swallow FileNotFoundError and report every day absent,
+    so the relay would collect the same day repeatedly; a wrong gap root makes
+    every window day read as missing.
+    """
 
     def test_the_summary_is_the_committed_record(self):
         from tools import daily_window
-        self.assertEqual(
-            daily_window.SUMMARY,
-            os.path.join(daily_window.ROOT, "data", "summary.csv"))
+        self.assertEqual(daily_window.SUMMARY,
+                         os.path.join(ROOT, "data", "summary.csv"))
+
+    def test_the_gap_notice_reads_the_committed_record(self):
+        from tools import gap_notice
+        self.assertEqual(gap_notice.DATA, os.path.join(ROOT, "data"))
 
 
 class TestDailyRelayWiringIsBound(unittest.TestCase):
