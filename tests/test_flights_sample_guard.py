@@ -9,6 +9,7 @@ read no committed record, so they are safe in the pre-collect gate.
 """
 import datetime
 import os
+import re
 import sys
 import unittest
 
@@ -155,7 +156,88 @@ class TestScheduleArithmetic(unittest.TestCase):
 
     def test_the_relay_has_the_intended_attempt_hours(self):
         self.assertEqual(support.cron_hours(self.daily),
-                         [9, 11, 13, 15, 17, 18])
+                         [3, 5, 7, 9, 11, 13, 15, 17, 18])
+
+    def test_the_sleep_cap_is_five_and_a_half_hours(self):
+        self.assertEqual(daily_window.MAX_SLEEP,
+                         datetime.timedelta(hours=5, minutes=30))
+
+
+class TestTheRelayGrid(unittest.TestCase):
+    """The relay absorbs 0-19h23m of queue delay and still lands on 22:30Z.
+
+    GitHub creates a scheduled run late by d hours, so the run starts at its
+    cron instant (``H:07Z``) plus d. Nine attempts 2h apart (the last two 1h)
+    mean that as d grows, an earlier attempt is the one whose start falls in
+    [17:00Z, 22:30Z], and it sleeps the rest of the wait to the target.
+    19h23m is the grid's end: at that delay the 03:07 attempt, the earliest,
+    starts exactly on target. The sweep uses the committed cron so the grid
+    tests the schedule that ships, not a copy of it.
+    """
+
+    DAILY = os.path.join(ROOT, ".github/workflows/daily.yml")
+    ROW_DATE = datetime.date(2026, 11, 28)   # target: 2026-11-27 22:30Z
+    _CRON = re.compile(r'cron:\s*["\']?\s*(\d+)\s+([\d,]+)\s+\*\s+\*\s+\*')
+
+    def _cron(self):
+        match = self._CRON.search(support.read_text(self.DAILY))
+        if match is None:
+            self.fail("daily.yml declares no daily cron")
+        return int(match.group(1)), [int(h) for h in match.group(2).split(",")]
+
+    def _landings(self, delay):
+        """(action, landing instant) for every attempt started ``delay`` late.
+
+        The China row date comes from the attempt's own start (UTC+8, no DST),
+        exactly as ``core.clock.china_today`` does: an attempt that starts
+        before 16:00Z still owns the previous day's row, whose target has
+        already passed, so it collects late instead of sleeping to this one.
+        """
+        minute, hours = self._cron()
+        created_day = self.ROW_DATE - datetime.timedelta(days=1)
+        landings = []
+        for hour in hours:
+            created = datetime.datetime.combine(
+                created_day, datetime.time(hour, minute),
+                tzinfo=datetime.timezone.utc)
+            now = created + delay
+            china_date = (now + datetime.timedelta(hours=8)).date()
+            action, seconds = daily_window.decide(now, china_date, False)
+            if action != "exit":
+                landings.append(
+                    (action, now + datetime.timedelta(seconds=seconds)))
+        return landings
+
+    def test_every_tenth_hour_of_delay_sleeps_one_attempt_to_the_target(self):
+        target = daily_window.target_for(self.ROW_DATE)
+        for step in range(194):  # 0.0h .. 19.3h, the 0.1h grid
+            delay = datetime.timedelta(minutes=6 * step)
+            with self.subTest(delay_hours=step / 10):
+                self.assertIn(
+                    ("sleep", target), self._landings(delay),
+                    f"a {step / 10}h queue delay leaves no attempt sleeping "
+                    f"to {target}")
+
+    def test_the_13h23m_boundary_sleeps_and_starts_on_target(self):
+        target = daily_window.target_for(self.ROW_DATE)
+        landings = self._landings(datetime.timedelta(hours=13, minutes=23))
+        self.assertIn(("sleep", target), landings)
+        self.assertIn(("collect", target), landings,
+                      "09:07Z + 13h23m is exactly the target")
+
+    def test_the_19h23m_boundary_is_the_end_of_the_grid(self):
+        target = daily_window.target_for(self.ROW_DATE)
+        # 03:07Z, the earliest attempt, starts exactly on target at 19h23m.
+        self.assertEqual(
+            [action for action, landing in
+             self._landings(datetime.timedelta(hours=19, minutes=23))
+             if landing == target],
+            ["collect"])
+        # One more minute and no attempt can still land there: late-only.
+        self.assertFalse(any(
+            landing == target
+            for _action, landing in
+            self._landings(datetime.timedelta(hours=19, minutes=24))))
 
 
 class TestCnhCnyDeclaresTheGuard(unittest.TestCase):

@@ -11,13 +11,13 @@ import unittest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-import support
+import support  # noqa: E402  (ROOT set above)
 
 
 class TestWorkflowParsing(unittest.TestCase):
     def test_cron_hours_reads_the_daily_relay(self):
         hours = support.cron_hours(os.path.join(ROOT, ".github/workflows/daily.yml"))
-        self.assertEqual(hours, [9, 11, 13, 15, 17, 18])
+        self.assertEqual(hours, [3, 5, 7, 9, 11, 13, 15, 17, 18])
 
     def test_run_steps_include_the_sleep_block(self):
         steps = support.workflow_run_steps(os.path.join(ROOT, ".github/workflows/daily.yml"))
@@ -39,9 +39,9 @@ class TestStubAttr(unittest.TestCase):
     def test_restores_even_when_the_block_raises(self):
         ns = _Namespace()
         ns.x = 1
-        with self.assertRaises(ValueError):
-            with support.stub_attr(ns, "x", 2):
-                raise ValueError("boom")
+        with (self.assertRaises(ValueError),
+              support.stub_attr(ns, "x", 2)):
+            raise ValueError("boom")
         self.assertEqual(ns.x, 1)
 
 

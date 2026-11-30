@@ -64,8 +64,8 @@ def cron_hours(path):
     would fail the daily run before a single row is written.
 
     Captures the whole hour field and splits comma-separated lists: the daily
-    relay's ``7 9,11,13,15,17,18 * * *`` yields all six attempts, and the
-    intraday's ``0 2,8,14,20 * * *`` yields all four samples. A single-hour
+    relay's ``7 3,5,7,9,11,13,15,17,18 * * *`` yields all nine attempts, and
+    the intraday's ``0 2,8,14,20 * * *`` yields all four samples. A single-hour
     field still yields a one-element list.
     """
     hours = []
