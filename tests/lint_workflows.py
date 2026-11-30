@@ -184,7 +184,8 @@ class TestWorkflowsAreDiscovered(unittest.TestCase):
         # A canary against an over-narrow directory listing silently
         # checking nothing.
         self.assertEqual(_workflow_files(),
-                          ["calibration.yml", "ci.yml", "daily.yml", "intraday.yml"])
+                          ["calibration.yml", "ci.yml", "daily.yml", "gap.yml",
+                           "intraday.yml"])
 
 
 class TestWorkflowsPassAStructuralSanityScan(unittest.TestCase):
@@ -248,8 +249,8 @@ class TestConcurrencyGroupsAreDistinctWherePresent(unittest.TestCase):
             m = re.search(r"^\s*group:\s*(\S+)", text, re.M)
             if m:
                 groups[name] = m.group(1)
-        # A canary: calibration/daily/intraday must all be found with a group.
-        expected = {"calibration.yml", "daily.yml", "intraday.yml"}
+        # A canary: calibration/daily/gap/intraday must all be found with a group.
+        expected = {"calibration.yml", "daily.yml", "gap.yml", "intraday.yml"}
         self.assertEqual(set(groups) & expected, expected)
         names = list(groups.values())
         self.assertEqual(len(names), len(set(names)),

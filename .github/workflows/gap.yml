@@ -1,0 +1,72 @@
+name: tremor gap notice
+
+# A missed day has no failing run of its own: the relay simply never wrote a
+# row, and an alarm inside the daily job cannot report a day that never ran.
+# A dark day DOES have a row while its fixed-hour snapshot lines were refused
+# or failed (2026-11-24..26 carried a row every day, dark_count=2 each day).
+# This workflow is the monitor for both. It reads committed rows and opens one
+# issue per finding; it never writes data, charts, metrics or the record.
+
+on:
+  schedule:
+    # 16:30Z is 00:30 China: the China date has rolled over, so yesterday's
+    # row is final and its collection window has closed. The previous seven
+    # dates are re-scanned each run, so one lost check is caught by the next.
+    - cron: "30 16 * * *"
+  workflow_dispatch: {}    # manual re-check: same window, same issues
+
+permissions:
+  contents: read           # read data/summary.csv and the snapshot line rows
+  issues: write            # open or append one issue per finding
+
+concurrency:
+  group: tremor-gap        # its own group; must not queue behind the daily
+  cancel-in-progress: false
+
+jobs:
+  notice:
+    runs-on: ubuntu-latest
+    steps:
+      # The scan reads the record the daily relay publishes, so it must see
+      # the head of main at execution rather than a scheduled run's event SHA.
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+
+      # tools/gap_notice.py is stdlib-only and reads data/, so no
+      # actions/setup-python and no pip install: a missing dependency can
+      # never turn the gap report into its own failure.
+      - name: Scan the previous seven China days
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          findings="$(python3 tools/gap_notice.py)"
+          if [ -z "$findings" ]; then
+            echo "no gap in the previous seven China days"
+            exit 0
+          fi
+          echo "$findings"
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          run_url="$run_url/actions/runs/$GITHUB_RUN_ID"
+          while read -r day reason; do
+            TITLE="tremor: daily row $day is $reason"
+            BODY="The daily row for ${day} is ${reason}.
+
+          A missing row has no failed run to report it: the relay never wrote
+          the day. A dark row was written, but a fixed-hour snapshot line
+          (flights, cnh_cny) was refused or failed to read.
+
+          This monitor re-scans the previous seven China days on every run and
+          keeps one open issue per date, so later runs append here.
+          ${run_url}"
+            NUM=$(gh issue list --state open --search "$TITLE in:title" \
+                  --json number --jq '.[0].number // empty') || exit 1
+            if [ -n "$NUM" ]; then
+              gh issue comment "$NUM" --body "$BODY" || exit 1
+            else
+              gh issue create --title "$TITLE" --body "$BODY" || exit 1
+            fi
+          done <<EOF
+          $findings
+          EOF
+          exit 0
