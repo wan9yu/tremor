@@ -22,7 +22,7 @@ sys.path.insert(0, ROOT)
 import support  # noqa: E402  (ROOT set above)
 
 import collect  # noqa: E402  (ROOT set above)
-from core import clock  # noqa: E402  (ROOT set above)
+from core import clock, normalize  # noqa: E402  (ROOT set above)
 from tools import gap_notice  # noqa: E402  (ROOT set above)
 
 TODAY = date(2026, 11, 27)
@@ -68,6 +68,12 @@ class TestWindow(unittest.TestCase):
             ["2026-11-25", "2026-11-26", "2026-11-27", "2026-11-28",
              "2026-11-29", "2026-11-30", "2026-12-01"])
 
+    def test_the_window_crosses_a_leap_day(self):
+        self.assertEqual(
+            gap_notice.window(date(2028, 3, 1), days=7),
+            ["2028-02-23", "2028-02-24", "2028-02-25", "2028-02-26",
+             "2028-02-27", "2028-02-28", "2028-02-29"])
+
 
 class TestSummaryDates(unittest.TestCase):
     def test_reads_every_committed_date(self):
@@ -75,6 +81,11 @@ class TestSummaryDates(unittest.TestCase):
             path = _summary(directory, ["2026-11-25", "2026-11-26"])
             self.assertEqual(gap_notice.summary_dates(path),
                              {"2026-11-25", "2026-11-26"})
+
+    def test_a_padded_date_is_normalized(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = _summary(directory, [" 2026-11-26 "])
+            self.assertEqual(gap_notice.summary_dates(path), {"2026-11-26"})
 
     def test_a_missing_summary_is_an_empty_set(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -87,6 +98,13 @@ class TestSnapshotDark(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             _line(directory, "flights",
                   [{"date": "2026-11-26", "status": "dark"}])
+            self.assertTrue(gap_notice.snapshot_dark(
+                "flights", "2026-11-26", directory))
+
+    def test_a_padded_status_is_still_dark(self):
+        with tempfile.TemporaryDirectory() as directory:
+            _line(directory, "flights",
+                  [{"date": "2026-11-26", "status": " dark "}])
             self.assertTrue(gap_notice.snapshot_dark(
                 "flights", "2026-11-26", directory))
 
@@ -115,6 +133,11 @@ class TestSnapshotDark(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             self.assertFalse(gap_notice.snapshot_dark(
                 "flights", "2026-11-26", directory))
+
+
+class TestDarkStatusLiteral(unittest.TestCase):
+    def test_the_status_constant_comes_from_the_scorer(self):
+        self.assertIs(gap_notice.STATUS_DARK, normalize.STATUS_DARK)
 
 
 class TestMissing(unittest.TestCase):

@@ -72,7 +72,8 @@ def _structural_sanity_errors(text):
     return errors
 
 
-_BLOCK_SCALAR_INDICATORS = ("|", "|-", "|+", ">", ">-", ">+")
+_BLOCK_SCALAR_INDICATORS = ("|", "|-", "|+")
+_FOLDED_SCALAR_INDICATORS = (">", ">-", ">+")
 
 
 def _dedent(lines):
@@ -92,11 +93,15 @@ def _shell_text(step):
     first column, and an indented ``EOF`` silently swallows every following
     line (a plain ``sh -n`` does not reliably reject that). A single-line
     ``run: pip install ...`` step has no indicator; its one leading space is
-    the dedent. A folded scalar (``>``) is not folded here: no workflow uses
-    one, and this is a syntax check of the lines, not a YAML re-implementation.
+    the dedent. A folded scalar (``>``) is refused loudly rather than checked
+    as if it were a literal block: folding changes line breaks to spaces, and
+    no workflow uses one.
     """
     lines = step.splitlines()
-    if lines and lines[0].strip() in _BLOCK_SCALAR_INDICATORS:
+    indicator = lines[0].strip() if lines else ""
+    if indicator in _FOLDED_SCALAR_INDICATORS:
+        raise ValueError("folded block scalars are not checked; use `|`")
+    if indicator in _BLOCK_SCALAR_INDICATORS:
         lines = lines[1:]
     return _dedent(lines)
 
@@ -262,6 +267,10 @@ class TestShellTextMatchesWhatActionsRuns(unittest.TestCase):
 
     def test_an_empty_block_is_empty(self):
         self.assertEqual(_shell_text(" |"), "")
+
+    def test_a_folded_block_is_refused_loudly(self):
+        with self.assertRaises(ValueError):
+            _shell_text(" >\n          echo one")
 
 
 class TestRunBlocksAreShellClean(unittest.TestCase):
@@ -973,6 +982,7 @@ class TestGapNoticeWorkflow(unittest.TestCase):
             "create tremor: daily row 2026-11-26",
         ])
         self.assertIn("--state open", lists[0])
+        self.assertIn("--jq .[0].number // empty", lists[0])
         self.assertIn("--search tremor: daily row 2026-11-24 in:title",
                       lists[0])
         self.assertIn("--search tremor: daily row 2026-11-26 in:title",

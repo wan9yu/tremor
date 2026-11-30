@@ -34,6 +34,7 @@ if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
 from core import clock  # noqa: E402  (path set above)
+from core.normalize import STATUS_DARK  # noqa: E402  (path set above)
 
 DATA = os.path.join(ROOT, "data")
 # The fixed-hour snapshot lines, i.e. the lines that declare
@@ -65,13 +66,14 @@ def _rows(path):
 
 def summary_dates(path):
     """The dates the daily summary carries, as a set of ISO strings."""
-    return {row.get("date", "") for row in _rows(path)}
+    return {(row.get("date") or "").strip() for row in _rows(path)}
 
 
 def snapshot_dark(line, day, data_dir):
     """Whether ``line``'s row for ``day`` is dark (refused or failed read)."""
     rows = _rows(os.path.join(data_dir, line + ".csv"))
-    return any(row.get("date") == day and row.get("status") == "dark"
+    return any((row.get("date") or "").strip() == day
+               and (row.get("status") or "").strip() == STATUS_DARK
                for row in rows)
 
 
