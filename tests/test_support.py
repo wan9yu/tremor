@@ -49,6 +49,33 @@ class TestWorkflowParsing(unittest.TestCase):
         steps = support.workflow_run_steps(os.path.join(ROOT, ".github/workflows/daily.yml"))
         self.assertTrue(any("22:30:00" in s for s in steps))
 
+    def test_an_inline_run_value_stops_at_the_next_key(self):
+        text = (
+            "jobs:\n"
+            "  note:\n"
+            "    steps:\n"
+            "      - run: pip install -r requirements.txt\n"
+            "        if: true\n"
+            "      - run: |\n"
+            "          echo one\n"
+            "          echo two\n"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "workflow.yml")
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write(text)
+            steps = support.workflow_run_steps(path)
+        self.assertEqual(steps[0].strip(), "pip install -r requirements.txt")
+        self.assertNotIn("if:", steps[0])
+        self.assertIn("echo two", steps[1])
+
+    def test_the_daily_inline_install_step_carries_no_yaml_key(self):
+        steps = support.workflow_run_steps(
+            os.path.join(ROOT, ".github/workflows/daily.yml"))
+        installs = [s for s in steps if "pip install -r requirements.txt" in s]
+        self.assertEqual(len(installs), 1)
+        self.assertNotIn("if:", installs[0])
+
 
 class _Namespace:
     x = 0

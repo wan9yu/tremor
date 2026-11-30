@@ -75,7 +75,12 @@ def cron_hours(path):
 
 
 def workflow_run_steps(path):
-    """The text of every ``run:`` block in a workflow file."""
+    """The text of every ``run:`` block in a workflow file.
+
+    A block scalar (``run: |``) continues until the step dedents; an inline
+    value (``run: pip install ...``) is one line, so the step keys that follow
+    it are not folded into the returned shell.
+    """
     text = _read(path)
     steps, buf, indent = [], None, 0
     for line in text.splitlines():
@@ -87,9 +92,14 @@ def workflow_run_steps(path):
             else:
                 buf.append(line)
                 continue
-        if stripped.startswith("- run:") or stripped.startswith("run:"):
+        if stripped.startswith(("- run:", "run:")):
             indent = len(line) - len(line.lstrip())
-            buf = [line.split("run:", 1)[1]]
+            remainder = line.split("run:", 1)[1]
+            if (remainder.strip()
+                    and not remainder.strip().startswith(("|", ">"))):
+                steps.append(remainder)
+                continue
+            buf = [remainder]
     if buf is not None:
         steps.append("\n".join(buf))
     return steps

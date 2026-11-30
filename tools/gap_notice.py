@@ -5,8 +5,8 @@ day, so no alarm inside the daily job can catch it. A dark day DOES have a
 row, so existence alone cannot catch it either -- on 2026-11-24..26 the summary
 carried a row every day while both fixed-hour snapshot lines were dark
 (``dark_count=2``). This tool is the read the gap workflow uses to open one
-issue per finding. It does not score, does not write a row, and does not call
-GitHub.
+issue per affected date. It does not score, does not write a row, and does not
+call GitHub.
 
 The window is the seven China dates BEFORE today. The gap job runs at 16:30Z
 (00:30 China the next day), after the last attempt that can still own

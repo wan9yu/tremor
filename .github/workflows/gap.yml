@@ -5,7 +5,7 @@ name: tremor gap notice
 # A dark day DOES have a row while its fixed-hour snapshot lines were refused
 # or failed (2026-11-24..26 carried a row every day, dark_count=2 each day).
 # This workflow is the monitor for both. It reads committed rows and opens one
-# issue per finding; it never writes data, charts, metrics or the record.
+# issue per affected date; it never writes data, charts, metrics or the record.
 
 on:
   schedule:
@@ -17,7 +17,7 @@ on:
 
 permissions:
   contents: read           # read data/summary.csv and the snapshot line rows
-  issues: write            # open or append one issue per finding
+  issues: write            # open or append one issue per date
 
 concurrency:
   group: tremor-gap        # its own group; must not queue behind the daily

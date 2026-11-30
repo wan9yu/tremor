@@ -75,24 +75,30 @@ def _structural_sanity_errors(text):
 _BLOCK_SCALAR_INDICATORS = ("|", "|-", "|+", ">", ">-", ">+")
 
 
-def _shell_text(step):
-    """The shell text GitHub Actions executes for one
-    ``support.workflow_run_steps`` block: the YAML block-scalar indicator is
-    stripped and the body is dedented by its smallest non-blank indent.
+def _dedent(lines):
+    """The text lines with their smallest non-blank indent removed."""
+    indents = [len(line) - len(line.lstrip()) for line in lines if line.strip()]
+    cut = min(indents) if indents else 0
+    return "\n".join(line[cut:] if line.strip() else "" for line in lines)
 
-    The dedent is what YAML itself does before the shell sees the script, so
-    checking the indented text is not checking the same program. It matters
-    for a here-document: its delimiter must start at the first column, and an
-    indented ``EOF`` silently swallows every following line (a plain ``sh -n``
-    does not reliably reject that). A single-line ``run: pip install ...`` step
-    has no indicator; its one leading space is the dedent.
+
+def _shell_text(step):
+    """The shell body of one ``support.workflow_run_steps`` block: the YAML
+    block-scalar indicator is stripped and the body is dedented by its
+    smallest non-blank indent, which is what YAML itself does before the shell
+    sees the script.
+
+    The dedent matters for a here-document: its delimiter must start at the
+    first column, and an indented ``EOF`` silently swallows every following
+    line (a plain ``sh -n`` does not reliably reject that). A single-line
+    ``run: pip install ...`` step has no indicator; its one leading space is
+    the dedent. A folded scalar (``>``) is not folded here: no workflow uses
+    one, and this is a syntax check of the lines, not a YAML re-implementation.
     """
     lines = step.splitlines()
     if lines and lines[0].strip() in _BLOCK_SCALAR_INDICATORS:
         lines = lines[1:]
-    indents = [len(line) - len(line.lstrip()) for line in lines if line.strip()]
-    cut = min(indents) if indents else 0
-    return "\n".join(line[cut:] if line.strip() else "" for line in lines)
+    return _dedent(lines)
 
 
 def _job_block(text, job_name):
@@ -180,9 +186,7 @@ def _named_step_shell(text, name):
     if match is None:
         return None
     lines = block[match.end():].splitlines()[1:]
-    indents = [len(line) - len(line.lstrip()) for line in lines if line.strip()]
-    cut = min(indents) if indents else 0
-    return "\n".join(line[cut:] if line.strip() else "" for line in lines)
+    return _dedent(lines)
 
 
 class TestWorkflowsAreDiscovered(unittest.TestCase):
@@ -247,10 +251,24 @@ class TestShellTextMatchesWhatActionsRuns(unittest.TestCase):
         self.assertEqual(_shell_text(" pip install -r requirements.txt"),
                          "pip install -r requirements.txt")
 
+    def test_relative_indentation_inside_the_block_is_kept(self):
+        step = " |\n          if true; then\n            echo hi\n          fi"
+        self.assertEqual(_shell_text(step),
+                         "if true; then\n  echo hi\nfi")
+
+    def test_blank_lines_are_kept(self):
+        step = " |\n          echo one\n\n          echo two"
+        self.assertEqual(_shell_text(step), "echo one\n\necho two")
+
+    def test_an_empty_block_is_empty(self):
+        self.assertEqual(_shell_text(" |"), "")
+
 
 class TestRunBlocksAreShellClean(unittest.TestCase):
-    """``sh -n`` every ``run:`` block ``support.workflow_run_steps``
-    extracts — a syntax-only check; nothing in any block actually runs."""
+    """Both ``sh -n`` and ``bash -n`` every ``run:`` block
+    ``support.workflow_run_steps`` extracts — a syntax-only check; nothing in
+    any block actually runs. GitHub runs a step with bash, while the CI
+    runner's ``sh`` is dash, so the two catch different classes of breakage."""
 
     def test_every_run_block_parses_as_shell(self):
         checked = 0
@@ -258,14 +276,17 @@ class TestRunBlocksAreShellClean(unittest.TestCase):
             steps = support.workflow_run_steps(_path(name))
             for i, step in enumerate(steps):
                 text = _shell_text(step)
-                proc = subprocess.run(["sh", "-n", "-c", text],
-                                       capture_output=True, text=True)
-                checked += 1
-                with self.subTest(workflow=name, step=i):
-                    self.assertEqual(proc.returncode, 0,
-                                      f"{name} run-block {i} failed `sh -n`: {proc.stderr}")
+                for shell in ("sh", "bash"):
+                    proc = subprocess.run([shell, "-n", "-c", text],
+                                          capture_output=True, text=True)
+                    checked += 1
+                    with self.subTest(workflow=name, step=i, shell=shell):
+                        self.assertEqual(
+                            proc.returncode, 0,
+                            f"{name} run-block {i} failed `{shell} -n`: "
+                            f"{proc.stderr}")
         # A canary against workflow_run_steps silently finding nothing to check.
-        self.assertGreaterEqual(checked, 20)
+        self.assertGreaterEqual(checked, 40)
 
 
 class TestConcurrencyGroupsAreDistinctWherePresent(unittest.TestCase):
@@ -841,7 +862,7 @@ _GH_STUB = """#!/bin/sh
 # Record the operation the workflow asked for and emulate the two list
 # outcomes the tests need. Nothing here talks to GitHub.
 if [ "$1" = "issue" ] && [ "$2" = "list" ]; then
-  echo list >> "$GH_LOG"
+  echo "list $*" >> "$GH_LOG"
   if [ "$GH_LIST_FAILS" = "1" ]; then
     exit 1
   fi
@@ -944,22 +965,34 @@ class TestGapNoticeWorkflow(unittest.TestCase):
     def test_each_finding_opens_one_date_titled_issue(self):
         proc, log = self._run("2026-11-24 missing\n2026-11-26 dark")
         self.assertEqual(proc.returncode, 0, proc.stderr)
-        self.assertEqual(log, [
-            "list",
+        lists = [line for line in log if line.startswith("list ")]
+        creates = [line for line in log if line.startswith("create ")]
+        self.assertEqual(len(lists), 2)
+        self.assertEqual(creates, [
             "create tremor: daily row 2026-11-24",
-            "list",
             "create tremor: daily row 2026-11-26",
         ])
+        self.assertIn("--state open", lists[0])
+        self.assertIn("--search tremor: daily row 2026-11-24 in:title",
+                      lists[0])
+        self.assertIn("--search tremor: daily row 2026-11-26 in:title",
+                      lists[1])
 
     def test_an_existing_date_issue_is_appended_to(self):
         proc, log = self._run("2026-11-26 dark", list_output="42")
         self.assertEqual(proc.returncode, 0, proc.stderr)
-        self.assertEqual(log, ["list", "comment 42"])
+        lists = [line for line in log if line.startswith("list ")]
+        comments = [line for line in log if line.startswith("comment ")]
+        self.assertEqual(len(lists), 1)
+        self.assertIn("--search tremor: daily row 2026-11-26 in:title",
+                      lists[0])
+        self.assertEqual(comments, ["comment 42"])
 
     def test_a_list_failure_fails_the_step(self):
         proc, log = self._run("2026-11-26 dark", list_fails=True)
         self.assertEqual(proc.returncode, 1)
-        self.assertEqual(log, ["list"])
+        self.assertEqual(len(log), 1)
+        self.assertTrue(log[0].startswith("list "))
         self.assertNotIn("create", "".join(log))
 
     def test_the_loop_is_heredoc_fed_not_piped(self):
