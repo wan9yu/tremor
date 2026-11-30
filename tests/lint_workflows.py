@@ -580,6 +580,92 @@ class TestDailyPostSleepRecheck(unittest.TestCase):
                               "when the row is already published")
 
 
+class TestDailyRelayWiringIsBound(unittest.TestCase):
+    """The relay wiring is bound by lint, not only by prose: every
+    post-Decide step carries a decision gate, the sleep runs on the sleep
+    prefix, the recheck sets and raises ``ROW_EXISTS``, and the failure alarm
+    keeps ``failure()``.
+
+    The properties the earlier steps already bound stay in their own classes:
+    the checkout's ``ref: main`` in TestDailyCheckoutReadsTheHeadOfMain, the
+    Collect's ``TREMOR_ROW_DATE`` and the two commit messages in
+    TestRowDateIsBoundToTheDecision. This class covers the rest of the wiring,
+    so a step cannot be rewired without a lint failure."""
+
+    _DECIDE = "Decide whether this attempt can reach the target"
+    _SLEEP = "Sleep until the 22:30Z sample target"
+    _RECHECK = "Recheck the published row after the sleep"
+    _ALARM = "Raise the alarm on failure"
+    _EXIT_GATE = "steps.window.outputs.decision != 'exit'"
+    _SLEEP_GATE = "startsWith(steps.window.outputs.decision, 'sleep:')"
+    _WRITES = (
+        "Collect today's readings",
+        "Commit the day",
+        "Derive levels and drifts, render charts, commit",
+        "Audit that today's row replays",
+        "Audit the committed record",
+        "Audit that the dashboard renders",
+        "Notice a counted sample-hour refusal",
+    )
+
+    def _steps(self):
+        return _named_step_blocks(support.read_text(_path("daily.yml")))
+
+    def test_every_post_decide_step_carries_a_decision_gate(self):
+        steps = self._steps()
+        names = list(steps)
+        self.assertIn(self._DECIDE, names)
+        post_decide = names[names.index(self._DECIDE) + 1:]
+        self.assertIn(self._ALARM, post_decide,
+                      "daily.yml's failure alarm must follow the Decide step")
+        for name in post_decide:
+            if name == self._ALARM:
+                continue
+            with self.subTest(step=name):
+                block = steps[name]
+                self.assertTrue(
+                    self._EXIT_GATE in block or self._SLEEP_GATE in block,
+                    f"`{name}` runs after the Decide step and must carry the "
+                    "decision gate, or an exit attempt runs it for nothing")
+
+    def test_every_step_that_can_write_or_collect_carries_the_decision_gate(self):
+        steps = self._steps()
+        for name in self._WRITES + (self._RECHECK,):
+            with self.subTest(step=name):
+                self.assertIn(name, steps, f"daily.yml has no `{name}` step")
+                self.assertIn(
+                    self._EXIT_GATE, steps[name],
+                    "a step that can write or collect must run only on an "
+                    "attempt that decided to collect")
+
+    def test_the_sleep_uses_the_sleep_prefix(self):
+        block = self._steps()[self._SLEEP]
+        self.assertRegex(
+            block,
+            r"(?m)^\s+if:\s*startsWith\(steps\.window\.outputs\.decision, "
+            r"'sleep:'\)\s*$",
+            "the Sleep must run only on a sleep decision, never on a collect "
+            "or an exit")
+
+    def test_the_recheck_carries_row_exists(self):
+        block = self._steps()[self._RECHECK]
+        self.assertIn('echo "ROW_EXISTS=0" >> "$GITHUB_ENV"', block,
+                      "the recheck must default the guard before it decides")
+        self.assertIn('echo "ROW_EXISTS=1" >> "$GITHUB_ENV"', block,
+                      "a row published during the sleep must raise the guard")
+        self.assertNotIn("env.ROW_EXISTS", block,
+                         "the recheck is what raises the guard; gating it on "
+                         "the guard would skip the step that raises it")
+
+    def test_the_failure_alarm_keeps_failure(self):
+        block = self._steps()[self._ALARM]
+        self.assertRegex(block, r"(?m)^\s+if:\s*failure\(\)",
+                         "the alarm must fire on any failed step")
+        self.assertIn(self._EXIT_GATE, block,
+                      "an exit attempt installs nothing, so it has no failure "
+                      "worth an alarm")
+
+
 class TestDailyStepOrderIsGateCommitAudit(unittest.TestCase):
     """daily.yml must run the pre-collect gate, THEN commit the day, THEN
     audit the committed record — verified AFTER committing, never before
