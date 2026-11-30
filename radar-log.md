@@ -1264,3 +1264,44 @@ two traps any future ADS-B geometry must clear before it is trusted.
 No line moved, no scoring changed, no new line registered — docs-only. Full suite green (gate, audit
 including radar-metrics freshness + round-index parity + no-overdue-pending + retracted-phrase, lint
 stdlib-only in a bare venv, replay --check 0-divergence, pending 0 overdue); radar-metrics.md regenerated.
+
+### Round 35 — 2026-11-30 (the sofr_iorb_spread maturity review: the n≥60 promise comes due, orthogonality re-measured, deferral held)
+
+A scheduled-tripwire round, not a discretionary one. The R29 deferral made itself two promises: re-measure
+orthogonality once the line reached n≥60 scored readings, and do it by 2026-11-30. The record passed n≥60 long
+before this round — 103 scored readings of 158 rows, 2 dark (radar-metrics.md) — so the calendar backstop fired
+first, reddening the post-commit audit's no-overdue-pending gate and the push lint on 2026-11-30. This round
+does the promised measurement and rolls the deferral onto a manual trigger.
+
+**Maturity.** 103 scored, 4 alarm-direction days, 3 benign, 4 episodes, longest run 1, lag-1 0.849. The ≥60
+promotion bar is cleared by the count; the deferral's own measurement trigger is met.
+
+**Orthogonality, re-measured against the full tier-1 set.** Shared-date z pairs: |max Pearson| 0.248 against
+credit_spread (n=99); the rest are cnh_cny −0.221 (n=84), flights −0.099 (n=97), fed_srf_takeup −0.025
+(n=76). R29 read 0.231 against cnh_cny at n=49; with 65 more scored readings the closest peer is now the
+credit line, at a value still far from the |r|~0.7 redundancy bar (em_corp_oas +0.80 and euro_hy_spread +0.74
+against credit_spread, the measured cut). The line also stays orthogonal to the other counted plumbing line,
+fed_srf_takeup, so it is not redundant with it. sofr_iorb_spread remains the leading tier-2 financial
+challenger.
+
+**Reachability, now measured in-record.** The standing 2026-07-30 reach note estimated this line would need
++228% over its record to fire. That estimate is overtaken: 4 alarm-direction trembles exist, and the two clean
+post-fix fires are 2026-10-29 (z 3.20, raw 5bp) and 2026-11-05 (z 3.75, raw 7bp). 2026-07-02 (z 5.26) is the
+removed median-centered-RMS fallback's artifact (2026-07-22 annotation) and 2026-07-04 (z 5.40) the pre-dedup
+republication artifact (2026-09-02 annotation); both are discounted, and the alarm stands reachable on clean
+data rather than a decoration.
+
+**Verdict: deferral HELD, no line moved.** sofr_iorb_spread clears guard, cadence, reachability and
+orthogonality, and is past the ≥60-scored bar, but no primary slot is open (tier-1 is 4/4) and a fifth
+financial line would need a demotion decision this round has no evidence for. This is not a promotion review:
+IC is not measured here, and the deferral's own question was orthogonality. The R29 promise is discharged; the
+remaining trigger — a primary slot opening — is not expressible as a data predicate, so the tracked item moves
+to `fires: manual` (the form the flights weekend-guard review already carries).
+
+**Bookkeeping.** radar.md's pending bullet is re-tagged `[opened R29 · owner R35 · fires: manual]`; the round
+index gains this line; radar-metrics.md regenerated. Docs-only: no fetcher, tier, scoring, threshold or data
+change, no STABLE_SINCE bump.
+
+Full suite green (gate, audit including radar-metrics freshness + round-index parity + no-overdue-pending +
+retracted-phrase, lint stdlib-only, replay --check 0-divergence, pending 0 overdue); radar-metrics.md
+regenerated.

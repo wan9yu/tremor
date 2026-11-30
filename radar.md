@@ -519,11 +519,15 @@ re-reading the log. Close an item by editing it out with a round reference.
   (em_corp_oas) and Euro HY (euro_hy_spread) are ONE global credit factor — |max corr| +0.80 / +0.74
   vs the tier-1 credit line, +0.86 to each other. NO second credit-family line may be promoted to
   tier-1: it would fail the orthogonality gate AND break the headline's iid null (Known limits #3).
-- **sofr_iorb_spread orthogonality deferral** (opened R29) — the genuinely-orthogonal financial
-  challenger of the single-credit-slot bar above: now n=49 as of R29 (the note cited n=35) with
-  |max corr| 0.231 vs cnh_cny — keep deferred until n≥60 scored, then re-measure orthogonality.
-  Split into its own bullet so the tracked label names the line the tripwire is about.
-  [opened R29 · owner R40 · fires: date >= 2026-11-30]
+- **sofr_iorb_spread promotion deferral** (opened R29; the n≥60 orthogonality re-measurement ran at
+  R35) — the genuinely-orthogonal financial challenger of the single-credit-slot bar above: at n=103
+  scored the re-measured |max Pearson| is 0.248 (credit_spread, n=99; cnh_cny −0.221 n=84, flights
+  −0.099 n=97, fed_srf_takeup −0.025 n=76), clear of the |r|~0.7 redundancy bar and holding R29's
+  0.231 reading. No primary slot is open (4/4), so no move is possible or warranted; the remaining
+  trigger is a slot opening, which no data predicate can see. Alarm reachability is now measured
+  in-record too: two clean post-fix up-fires (2026-10-29 z 3.20, 2026-11-05 z 3.75), after discounting
+  the 07-02 fallback artifact and the 07-04 republication artifact.
+  [opened R29 · owner R35 · fires: manual]
 
 ---
 
@@ -740,3 +744,10 @@ gets one line added here.
   on measurement — the discipline caught both before any build. Method banked: adsbexchange readsb-hist
   keyless historical snapshots for future backtests. Docs-only; no line moved, no scoring changed
   (replay --check 0-divergence, no STABLE_SINCE bump). radar-metrics regenerated.
+- **Round 35** — 2026-11-30 · sofr_iorb_spread maturity review: the R29 n≥60 orthogonality promise came
+  due (103 scored) and the tripwire's date backstop fired first. Re-measured |max Pearson| 0.248
+  (credit_spread n=99; cnh_cny −0.221, flights −0.099, fed_srf −0.025); two clean post-fix
+  alarm-direction fires (10-29 z 3.20, 11-05 z 3.75) confirm reachability, the 07-02 fallback and
+  07-04 republication artifacts discounted. No primary slot open (4/4), so the deferral is HELD; the
+  pending item rolls to `fires: manual`. Docs-only; no line moved, no scoring changed; radar-metrics
+  regenerated.
