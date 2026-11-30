@@ -38,7 +38,14 @@ jobs:
   collect:
     runs-on: ubuntu-latest
     steps:
+      # Check out the head of main AT EXECUTION, not the event SHA. A queued
+      # attempt starts hours after GitHub created it, and the row guard below
+      # reads data/summary.csv: a checkout pinned to the event commit would
+      # miss a row another attempt pushed while this one sat in the queue, and
+      # the relay would collect and commit the day a second time.
       - uses: actions/checkout@v6
+        with:
+          ref: main
 
       # The relay's one decision. GitHub creates a scheduled run late by
       # hours, and the delay is before the run exists; this attempt can only

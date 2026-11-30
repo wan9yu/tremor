@@ -105,6 +105,32 @@ def _job_block(text, job_name):
     return "\n".join(lines[start:end])
 
 
+def _uses_step_block(text, action):
+    """The raw text of one ``- uses: <action>`` step: its own line plus every
+    following line of that step's block, stopping at the next step at the same
+    indent (``- ``) or at a dedent out of the block. A text scan, not a real
+    YAML parse (see the module docstring), so a step's ``with:`` keys can be
+    asserted without adding PyYAML to the stdlib-only lint tier."""
+    lines = text.splitlines()
+    start = next((i for i, line in enumerate(lines)
+                  if re.match(rf"^\s*-\s*uses:\s*{re.escape(action)}\s*$", line)),
+                 None)
+    if start is None:
+        return None
+    indent = len(lines[start]) - len(lines[start].lstrip())
+    end = len(lines)
+    for j in range(start + 1, len(lines)):
+        line = lines[j]
+        if not line.strip():
+            continue
+        line_indent = len(line) - len(line.lstrip())
+        if line_indent < indent or (line_indent == indent
+                                    and line.lstrip().startswith("- ")):
+            end = j
+            break
+    return "\n".join(lines[start:end])
+
+
 class TestWorkflowsAreDiscovered(unittest.TestCase):
     def test_all_known_workflows_are_found(self):
         # A canary against an over-narrow directory listing silently
@@ -186,6 +212,23 @@ class TestConcurrencyGroupsAreDistinctWherePresent(unittest.TestCase):
         self.assertIsNone(re.search(r"^concurrency:", text, re.M),
                            "ci.yml legitimately has no concurrency group — "
                            "its push and pull_request runs are meant to overlap")
+
+
+class TestDailyCheckoutReadsTheHeadOfMain(unittest.TestCase):
+    """daily.yml's checkout must pin ``ref: main``. A scheduled attempt is
+    created hours before it runs, so its event SHA is stale by the time it
+    starts; the row guard reads data/summary.csv, and a checkout of that SHA
+    would miss a row a concurrent attempt had already pushed."""
+
+    def test_daily_checkout_pins_ref_main(self):
+        block = _uses_step_block(support.read_text(_path("daily.yml")),
+                                  "actions/checkout@v6")
+        if block is None:
+            self.fail("daily.yml has no actions/checkout@v6 step")
+        self.assertRegex(block, r"(?m)^\s+with:\s*$",
+                         "the daily checkout declares no `with:` block")
+        self.assertRegex(block, r"(?m)^\s+ref:\s*main\s*$",
+                         "the daily checkout must pin `ref: main` at execution")
 
 
 class TestDailyStepOrderIsGateCommitAudit(unittest.TestCase):
