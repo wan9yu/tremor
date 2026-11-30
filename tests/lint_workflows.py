@@ -333,6 +333,54 @@ class TestRowDateIsBoundToTheDecision(unittest.TestCase):
                                  "not a second clock read")
 
 
+class TestDailySleepRecomputesAtItsOwnStart(unittest.TestCase):
+    """The Sleep step recomputes the wait at its own start.
+
+    The Decide step measures the countdown before setup, pip and the gate, so by
+    the time the sleep begins the countdown is stale by however long that work
+    took. The step asks the helper for the seconds still left for the decision's
+    row date and sleeps exactly that, so a slow gate shortens the wait instead
+    of pushing the 22:30Z sample late. The row date is the Decide output, passed
+    in: the Sleep is not a row-identity step, and it must not re-derive a date
+    from the wall clock."""
+
+    _SLEEP = "Sleep until the 22:30Z sample target"
+    _GATE = "Check the scoring rules"
+
+    def _steps(self):
+        return _named_step_blocks(support.read_text(_path("daily.yml")))
+
+    def test_the_sleep_asks_the_helper_for_the_remaining_seconds(self):
+        block = self._steps()[self._SLEEP]
+        self.assertIn("tools/daily_window.py --remaining", block)
+        self.assertIn('"$ROW_DATE"', block)
+        self.assertIn('seconds="$(', block)
+        self.assertIn('sleep "$seconds"', block,
+                      "the sleep must wait the recomputed seconds, not a "
+                      "literal or a second countdown")
+
+    def test_the_sleep_binds_the_decide_row_date(self):
+        block = self._steps()[self._SLEEP]
+        self.assertIn("ROW_DATE: ${{ steps.window.outputs.row_date }}", block)
+        self.assertNotIn("date +%F", block,
+                         "the wait targets the decision's row date, not a "
+                         "second calendar read")
+
+    def test_the_sleep_does_not_reuse_the_pre_gate_countdown(self):
+        block = self._steps()[self._SLEEP]
+        self.assertNotIn("${DECISION#sleep:}", block,
+                         "the decision's countdown predates the gate; the "
+                         "sleep must recompute at its own start")
+
+    def test_the_sleep_runs_after_the_gate_and_before_the_collect(self):
+        steps = list(self._steps())
+        self.assertLess(steps.index(self._GATE), steps.index(self._SLEEP),
+                        "broken rules fail fast before a 5.5h wait")
+        self.assertLess(steps.index(self._SLEEP),
+                        steps.index("Collect today's readings"),
+                        "the sleep must precede the collect it delays")
+
+
 class TestDailyPostSleepRecheck(unittest.TestCase):
     """After the sleep, the attempt re-reads the row guard from the published
     head of main: a second write is impossible, and a fetch that cannot

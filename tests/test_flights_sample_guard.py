@@ -15,10 +15,13 @@ import unittest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-import collect
-import support
-from fetchers import cnh_cny
-from fetchers import flights
+import support  # noqa: E402  (ROOT set above)
+
+import collect  # noqa: E402  (ROOT set above)
+from fetchers import (  # noqa: E402  (ROOT set above)
+    cnh_cny,
+    flights,
+)
 from tools import daily_window  # noqa: E402  (ROOT set above)
 
 
@@ -138,7 +141,8 @@ class TestScheduleArithmetic(unittest.TestCase):
 
     def test_the_workflow_consumes_the_helper_decision(self):
         self.assertIn("tools/daily_window.py", self.blob)
-        self.assertIn("${DECISION#sleep:}", self.blob)
+        self.assertIn("--remaining", self.blob,
+                      "the sleep recomputes its wait through the helper")
         self.assertNotIn("-le 19800", self.blob,
                          "the cap lives in daily_window.MAX_SLEEP, not the shell")
 

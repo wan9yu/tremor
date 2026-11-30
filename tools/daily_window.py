@@ -15,6 +15,14 @@ and the summary and prints one line for the workflow:
     sleep:<sec> <row_date>   sleep to 22:30Z, then collect
     collect <row_date>       the target has passed and today's row is absent
 
+``--remaining <row_date>`` prints only the seconds left until that row's
+target (clamped at 0). The workflow's Sleep step runs it at its own start,
+after the pre-collect gate: the decision's countdown was measured before that
+gate, so a slow gate would otherwise leave the attempt sleeping past 22:30Z.
+The row date is an argument rather than a second clock read, so the recomputed
+wait targets the row this attempt owns and can only be shorter than the
+decision's (time moved forward; the date did not).
+
 The row date is the identity of the row this decision owns, printed with the
 decision so the workflow binds it once (``TREMOR_ROW_DATE``) instead of
 re-deriving a date in shell. A collect decided at 15:57Z (China D) can spend
@@ -36,10 +44,12 @@ if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
 from core import clock  # noqa: E402  (path set above)
+from core.dates import is_strict_date  # noqa: E402  (path set above)
 
 SUMMARY = os.path.join(ROOT, "data", "summary.csv")
 TARGET = time(22, 30)
 MAX_SLEEP = timedelta(hours=5, minutes=30)  # 6h job limit minus the work around it
+USAGE = "usage: daily_window.py [--remaining <row_date>]"
 
 
 def target_for(china_date):
@@ -101,10 +111,30 @@ def render(action, seconds, row_date):
     return f"{decision} {row_date.isoformat()}"
 
 
-def main():
-    now = datetime.now(timezone.utc)
+def _now():
+    """The one measured instant in this module; tests stub this seam."""
+    return datetime.now(timezone.utc)
+
+
+def main(argv=None):
+    """Print the decision line, or with ``--remaining`` the seconds still left.
+
+    The row date in ``--remaining`` is required and validated: it is the date
+    the Decide step already bound (``TREMOR_ROW_DATE``), so the Sleep step does
+    not read the calendar a second time. A malformed value fails loudly, before
+    anything sleeps; the workflow's own shape check already guards the Decide
+    output, so a bad value here is a wiring bug.
+    """
+    args = list(sys.argv[1:] if argv is None else argv)
+    if args[:1] == ["--remaining"]:
+        if len(args) != 2 or not is_strict_date(args[1]):
+            raise SystemExit(USAGE)
+        print(remaining(_now(), date.fromisoformat(args[1])))
+        return
+    if args:
+        raise SystemExit(USAGE)
     today = date.fromisoformat(clock.china_today())
-    action, seconds = decide(now, today, row_exists(today.isoformat()))
+    action, seconds = decide(_now(), today, row_exists(today.isoformat()))
     print(render(action, seconds, today))
 
 

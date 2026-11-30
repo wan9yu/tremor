@@ -109,12 +109,21 @@ jobs:
       # darks an off-hour snapshot) or too early (a later attempt will reach
       # it), and an existing row (another attempt owns the day). 22:30Z is the
       # historical effective sample hour, so the baseline stays continuous.
+      #
+      # The countdown is RECOMPUTED here, at this step's own start: the Decide
+      # step measured it before setup, pip and the gate above, which can run
+      # for minutes, and a stale countdown would leave the sample past 22:30Z.
+      # The recompute is given the decision's row date, not a second calendar
+      # read, so the wait still targets the row this attempt owns and can only
+      # be shorter than the decision's. A past-target recompute is 0 and the
+      # collect runs at once; the sample-hour guard, not the shell, handles the
+      # hour.
       - name: Sleep until the 22:30Z sample target
         if: startsWith(steps.window.outputs.decision, 'sleep:')
         env:
-          DECISION: ${{ steps.window.outputs.decision }}
+          ROW_DATE: ${{ steps.window.outputs.row_date }}
         run: |
-          seconds="${DECISION#sleep:}"
+          seconds="$(python tools/daily_window.py --remaining "$ROW_DATE")"
           echo "sleeping ${seconds}s until 22:30:00Z"
           sleep "$seconds"
 

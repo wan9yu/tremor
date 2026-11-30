@@ -107,6 +107,73 @@ class TestRemaining(unittest.TestCase):
         self.assertEqual(dw.remaining(_at(date(2026, 11, 27), 3), TODAY), 0)
 
 
+class TestRemainingMode(unittest.TestCase):
+    """``--remaining <row_date>``: the Sleep step's after-gate recompute.
+
+    The Decide step measures the countdown before setup, pip and the gate, so
+the Sleep step recomputes the wait at its own start. The row date is an
+argument, not a second clock read: the wait targets the row the decision
+already owns, and it can only be shorter than the decision's countdown, so
+the 5.5h cap checked at the Decide still holds.
+    """
+
+    def _remaining(self, now, row_date=TODAY):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), \
+                support.stub_attr(dw, "_now", lambda: now):
+            dw.main(["--remaining", row_date.isoformat()])
+        return out.getvalue().strip()
+
+    def test_before_the_target_prints_the_wait(self):
+        self.assertEqual(
+            self._remaining(_at(date(2026, 11, 26), 20, 45)), "6300")
+
+    def test_on_the_target_prints_zero(self):
+        self.assertEqual(
+            self._remaining(_at(date(2026, 11, 26), 22, 30)), "0")
+
+    def test_after_the_target_prints_zero(self):
+        # A gate that outlived the target must not sleep a negative wait: the
+        # collect starts at once and the sample-hour guard judges the hour.
+        self.assertEqual(
+            self._remaining(_at(date(2026, 11, 26), 22, 45)), "0")
+
+    def test_the_wait_is_one_integer_token(self):
+        printed = self._remaining(_at(date(2026, 11, 26), 20))
+        self.assertEqual(printed.split(), [printed])
+        self.assertTrue(printed.isdigit())
+
+    def test_the_mode_reads_the_bound_row_date_not_the_wall_clock(self):
+        def _refuse():
+            raise AssertionError("--remaining must use the bound row date")
+
+        with support.stub_attr(dw.clock, "china_today", _refuse):
+            self.assertEqual(
+                self._remaining(_at(date(2026, 11, 26), 21, 30)), "3600")
+
+    def test_the_mode_does_not_read_the_row_guard(self):
+        # The sleep does not decide whether to collect; the post-sleep recheck
+        # is what re-reads the published summary.
+        def _refuse(day, path=None):
+            raise AssertionError("--remaining must not read data/summary.csv")
+
+        with support.stub_attr(dw, "row_exists", _refuse):
+            self.assertEqual(
+                self._remaining(_at(date(2026, 11, 26), 22)), "1800")
+
+    def test_a_malformed_row_date_is_refused_loudly(self):
+        for value in ("20261127", "2026-02-30", "", "27-11-2026"):
+            with self.subTest(value=value):
+                with self.assertRaises(SystemExit) as raised:
+                    dw.main(["--remaining", value])
+                self.assertIn("--remaining", str(raised.exception.code))
+
+    def test_a_missing_row_date_is_refused_loudly(self):
+        with self.assertRaises(SystemExit) as raised:
+            dw.main(["--remaining"])
+        self.assertIn("--remaining", str(raised.exception.code))
+
+
 class TestRender(unittest.TestCase):
     """The one printed line: ``<decision> <row_date>``.
 
@@ -135,7 +202,7 @@ class TestMainPrintsBothTokens(unittest.TestCase):
                 support.stub_attr(dw, "row_exists", lambda day: True), \
                 support.stub_attr(dw.clock, "china_today",
                                   lambda: "2026-11-27"):
-            dw.main()
+            dw.main([])
         self.assertEqual(out.getvalue().split(), ["exit", "2026-11-27"])
 
 
