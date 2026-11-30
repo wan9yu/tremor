@@ -76,17 +76,23 @@ _BLOCK_SCALAR_INDICATORS = ("|", "|-", "|+", ">", ">-", ">+")
 
 
 def _shell_text(step):
-    """The actual shell text of one ``support.workflow_run_steps`` block,
-    with the YAML block-scalar indicator line stripped off. A multi-line
-    ``run: |`` step's first extracted line is a bare ``|`` (the remainder of
-    the ``run:`` line) — that indicator is YAML syntax, not shell, and would
-    fail ``sh -n`` on every multi-line step even though the script itself is
-    fine. A single-line step (``run: pip install ...``) has no such line and
-    passes through unchanged."""
+    """The shell text GitHub Actions executes for one
+    ``support.workflow_run_steps`` block: the YAML block-scalar indicator is
+    stripped and the body is dedented by its smallest non-blank indent.
+
+    The dedent is what YAML itself does before the shell sees the script, so
+    checking the indented text is not checking the same program. It matters
+    for a here-document: its delimiter must start at the first column, and an
+    indented ``EOF`` silently swallows every following line (a plain ``sh -n``
+    does not reliably reject that). A single-line ``run: pip install ...`` step
+    has no indicator; its one leading space is the dedent.
+    """
     lines = step.splitlines()
     if lines and lines[0].strip() in _BLOCK_SCALAR_INDICATORS:
-        return "\n".join(lines[1:])
-    return step
+        lines = lines[1:]
+    indents = [len(line) - len(line.lstrip()) for line in lines if line.strip()]
+    cut = min(indents) if indents else 0
+    return "\n".join(line[cut:] if line.strip() else "" for line in lines)
 
 
 def _job_block(text, job_name):
@@ -213,6 +219,33 @@ class TestNoStaleTwentyTwoZeroDailyRunPhrasing(unittest.TestCase):
             with self.subTest(workflow=name):
                 text = support.read_text(_path(name))
                 self.assertNotIn("22:00 daily run", text)
+
+
+class TestShellTextMatchesWhatActionsRuns(unittest.TestCase):
+    """``_shell_text`` returns the dedented script GitHub Actions executes.
+
+    YAML removes a block scalar's indentation before the shell sees the body,
+    so a check that keeps the indentation is not checking the same program.
+    The heredoc case is why this matters: its delimiter must start at the
+    first column, and an indented ``EOF`` silently swallows the lines after
+    it even though a plain ``sh -n`` often accepts it."""
+
+    def test_a_block_scalar_is_dedented(self):
+        step = " |\n          echo one\n          echo two"
+        self.assertEqual(_shell_text(step), "echo one\necho two")
+
+    def test_a_heredoc_delimiter_lands_in_the_first_column(self):
+        step = (" |\n"
+                "          while read -r a b; do\n"
+                "            echo \"$a\"\n"
+                "          done <<EOF\n"
+                "          $findings\n"
+                "          EOF")
+        self.assertEqual(_shell_text(step).splitlines()[-1], "EOF")
+
+    def test_a_single_line_step_keeps_its_command(self):
+        self.assertEqual(_shell_text(" pip install -r requirements.txt"),
+                         "pip install -r requirements.txt")
 
 
 class TestRunBlocksAreShellClean(unittest.TestCase):
@@ -802,6 +835,140 @@ class TestRequirementsFileMatchesEachWorkflowsTier(unittest.TestCase):
                     # dev extras just because "requirements.txt" is also a
                     # substring-adjacent prefix of "requirements-dev.txt".
                     self.assertNotIn("requirements-dev.txt", text)
+
+
+_GH_STUB = """#!/bin/sh
+# Record the operation the workflow asked for and emulate the two list
+# outcomes the tests need. Nothing here talks to GitHub.
+if [ "$1" = "issue" ] && [ "$2" = "list" ]; then
+  echo list >> "$GH_LOG"
+  if [ "$GH_LIST_FAILS" = "1" ]; then
+    exit 1
+  fi
+  printf '%s' "$GH_LIST_OUT"
+elif [ "$1" = "issue" ] && [ "$2" = "create" ]; then
+  echo "create $4" >> "$GH_LOG"
+elif [ "$1" = "issue" ] && [ "$2" = "comment" ]; then
+  echo "comment $3" >> "$GH_LOG"
+fi
+exit 0
+"""
+
+
+class TestGapNoticeWorkflow(unittest.TestCase):
+    """gap.yml is a monitor: it reads data/, opens issues, writes nothing.
+
+    A workflow-file defect in this monitor must not abort a collection day, so
+    its shape is bound in the lint tier (the module docstring's gate/lint
+    split) rather than in tests/test_gap_notice.py. The scan step's own shell
+    is extracted and run against stub ``python3`` and ``gh`` executables, so
+    the per-date issue path and the failure path are bound by behaviour, not
+    by string assertions alone."""
+
+    PATH = _path("gap.yml")
+    STEP = "Scan the previous seven China days"
+    TOOL = "python3 tools/gap_notice.py"
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.tmp = self._tmp.name
+        self.bin = os.path.join(self.tmp, "bin")
+        os.makedirs(self.bin)
+        self.log_path = os.path.join(self.tmp, "gh.log")
+
+    def _text(self):
+        return support.read_text(self.PATH)
+
+    def _stub(self, name, body):
+        path = os.path.join(self.bin, name)
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(body)
+        os.chmod(path, 0o700)
+
+    def _run(self, findings, list_output="", list_fails=False):
+        """Run the scan step with stub tools; return (proc, gh operations)."""
+        script = _named_step_shell(self._text(), self.STEP)
+        if script is None:
+            self.fail(f"gap.yml has no `{self.STEP}` run block")
+        self._stub("python3", "#!/bin/sh\nprintf '%s' \"$FINDINGS\"\n")
+        self._stub("gh", _GH_STUB)
+        env = dict(os.environ)
+        env.update({
+            "PATH": self.bin + os.pathsep + env.get("PATH", ""),
+            "FINDINGS": findings,
+            "GH_LOG": self.log_path,
+            "GH_LIST_OUT": list_output,
+            "GH_LIST_FAILS": "1" if list_fails else "",
+            "GITHUB_SERVER_URL": "https://github.example",
+            "GITHUB_REPOSITORY": "owner/repo",
+            "GITHUB_RUN_ID": "7",
+            "GH_TOKEN": "unused",
+        })
+        proc = subprocess.run(["bash", "-e", "-c", script], cwd=self.tmp,
+                              env=env, capture_output=True, text=True)
+        log = []
+        if os.path.exists(self.log_path):
+            with open(self.log_path, encoding="utf-8") as handle:
+                log = handle.read().splitlines()
+        return proc, log
+
+    def test_the_schedule_runs_after_the_china_date_rollover(self):
+        self.assertIn('- cron: "30 16 * * *"', self._text())
+        self.assertEqual(support.cron_hours(self.PATH), [16])
+
+    def test_it_reads_main_and_holds_issue_permissions(self):
+        text = self._text()
+        self.assertIn("ref: main", text)
+        self.assertIn("contents: read", text)
+        self.assertIn("issues: write", text)
+        self.assertIn("group: tremor-gap", text)
+
+    def test_it_runs_the_stdlib_tool_on_python3(self):
+        steps = support.workflow_run_steps(self.PATH)
+        self.assertTrue(any(self.TOOL in step for step in steps),
+                        "gap.yml must run the notice tool on python3")
+
+    def test_it_never_writes_the_record(self):
+        text = self._text()
+        for command in ("ci_push.sh", "git add", "git commit", "git push"):
+            with self.subTest(command=command):
+                self.assertNotIn(command, text)
+
+    def test_a_clean_week_files_nothing(self):
+        proc, log = self._run("")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(log, [])
+        self.assertIn("no gap", proc.stdout)
+
+    def test_each_finding_opens_one_date_titled_issue(self):
+        proc, log = self._run("2026-11-24 missing\n2026-11-26 dark")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(log, [
+            "list",
+            "create tremor: daily row 2026-11-24",
+            "list",
+            "create tremor: daily row 2026-11-26",
+        ])
+
+    def test_an_existing_date_issue_is_appended_to(self):
+        proc, log = self._run("2026-11-26 dark", list_output="42")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(log, ["list", "comment 42"])
+
+    def test_a_list_failure_fails_the_step(self):
+        proc, log = self._run("2026-11-26 dark", list_fails=True)
+        self.assertEqual(proc.returncode, 1)
+        self.assertEqual(log, ["list"])
+        self.assertNotIn("create", "".join(log))
+
+    def test_the_loop_is_heredoc_fed_not_piped(self):
+        block = _named_step_blocks(self._text())[self.STEP]
+        self.assertIn("done <<EOF", block,
+                      "a heredoc keeps the loop in the main shell, so a "
+                      "failed gh call can still fail the step")
+        self.assertNotRegex(block, r"\|\s*while\s+read",
+                            "a pipe would run the issue loop in a subshell")
 
 
 if __name__ == "__main__":

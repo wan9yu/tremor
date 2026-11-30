@@ -263,44 +263,5 @@ class TestSnapshotLineList(unittest.TestCase):
                          "declare SAMPLE_TARGET_UTC_H")
 
 
-class TestGapWorkflow(unittest.TestCase):
-    """gap.yml is a monitor: reads data/, opens issues, writes nothing."""
-
-    PATH = os.path.join(ROOT, ".github", "workflows", "gap.yml")
-
-    def _text(self):
-        return support.read_text(self.PATH)
-
-    def test_the_schedule_runs_after_the_china_date_rollover(self):
-        self.assertIn('- cron: "30 16 * * *"', self._text())
-        self.assertEqual(support.cron_hours(self.PATH), [16])
-
-    def test_it_reads_main_and_holds_issue_permissions(self):
-        text = self._text()
-        self.assertIn("ref: main", text)
-        self.assertIn("contents: read", text)
-        self.assertIn("issues: write", text)
-        self.assertIn("group: tremor-gap", text)
-
-    def test_it_runs_the_stdlib_tool_on_python3(self):
-        steps = support.workflow_run_steps(self.PATH)
-        self.assertTrue(any("python3 tools/gap_notice.py" in step
-                            for step in steps),
-                        "gap.yml must run the notice tool on python3")
-
-    def test_it_opens_or_appends_one_issue_per_date(self):
-        text = self._text()
-        self.assertIn('TITLE="tremor: daily row $day is $reason"', text)
-        self.assertIn("gh issue list", text)
-        self.assertIn("gh issue comment", text)
-        self.assertIn("gh issue create", text)
-
-    def test_it_never_writes_the_record(self):
-        text = self._text()
-        for command in ("ci_push.sh", "git add", "git commit", "git push"):
-            with self.subTest(command=command):
-                self.assertNotIn(command, text)
-
-
 if __name__ == "__main__":
     unittest.main()

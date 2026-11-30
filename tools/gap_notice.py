@@ -9,10 +9,10 @@ issue per finding. It does not score, does not write a row, and does not call
 GitHub.
 
 The window is the seven China dates BEFORE today. The gap job runs at 16:30Z
-(00:30 China the next day), after the China date has rolled over and after the
-last attempt that could reach the previous row's 22:30Z target, so yesterday
-is the last date a collect could have covered. Re-reading a week on every run
-means a lost check is caught by the next one.
+(00:30 China the next day), after the last attempt that can still own
+yesterday's row has run, so yesterday is the last date a collect could have
+covered. Re-reading a week on every run means a lost check is caught by the
+next one.
 
 ``missing`` names a window date with no ``data/summary.csv`` row. ``dark``
 names a window date whose fixed-hour snapshot line carries a ``dark`` status:

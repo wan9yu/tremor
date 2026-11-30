@@ -49,15 +49,16 @@ jobs:
           run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
           run_url="$run_url/actions/runs/$GITHUB_RUN_ID"
           while read -r day reason; do
-            TITLE="tremor: daily row $day is $reason"
+            TITLE="tremor: daily row $day"
             BODY="The daily row for ${day} is ${reason}.
 
           A missing row has no failed run to report it: the relay never wrote
-          the day. A dark row was written, but a fixed-hour snapshot line
-          (flights, cnh_cny) was refused or failed to read.
+          the day. A dark row was written, but a fixed-hour snapshot line was
+          refused or failed to read.
 
           This monitor re-scans the previous seven China days on every run and
-          keeps one open issue per date, so later runs append here.
+          keeps one open issue per date, so later runs append here. The reason
+          above is this run's finding.
           ${run_url}"
             NUM=$(gh issue list --state open --search "$TITLE in:title" \
                   --json number --jq '.[0].number // empty') || exit 1
