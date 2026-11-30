@@ -25,12 +25,13 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-import support
+import support  # noqa: E402  (tests/ is on sys.path under discover)
 
 WORKFLOWS_DIR = os.path.join(ROOT, ".github", "workflows")
 
@@ -71,21 +72,38 @@ def _structural_sanity_errors(text):
     return errors
 
 
-_BLOCK_SCALAR_INDICATORS = ("|", "|-", "|+", ">", ">-", ">+")
+_BLOCK_SCALAR_INDICATORS = ("|", "|-", "|+")
+_FOLDED_SCALAR_INDICATORS = (">", ">-", ">+")
+
+
+def _dedent(lines):
+    """The text lines with their smallest non-blank indent removed."""
+    indents = [len(line) - len(line.lstrip()) for line in lines if line.strip()]
+    cut = min(indents) if indents else 0
+    return "\n".join(line[cut:] if line.strip() else "" for line in lines)
 
 
 def _shell_text(step):
-    """The actual shell text of one ``support.workflow_run_steps`` block,
-    with the YAML block-scalar indicator line stripped off. A multi-line
-    ``run: |`` step's first extracted line is a bare ``|`` (the remainder of
-    the ``run:`` line) — that indicator is YAML syntax, not shell, and would
-    fail ``sh -n`` on every multi-line step even though the script itself is
-    fine. A single-line step (``run: pip install ...``) has no such line and
-    passes through unchanged."""
+    """The shell body of one ``support.workflow_run_steps`` block: the YAML
+    block-scalar indicator is stripped and the body is dedented by its
+    smallest non-blank indent, which is what YAML itself does before the shell
+    sees the script.
+
+    The dedent matters for a here-document: its delimiter must start at the
+    first column, and an indented ``EOF`` silently swallows every following
+    line (a plain ``sh -n`` does not reliably reject that). A single-line
+    ``run: pip install ...`` step has no indicator; its one leading space is
+    the dedent. A folded scalar (``>``) is refused loudly rather than checked
+    as if it were a literal block: folding changes line breaks to spaces, and
+    no workflow uses one.
+    """
     lines = step.splitlines()
-    if lines and lines[0].strip() in _BLOCK_SCALAR_INDICATORS:
-        return "\n".join(lines[1:])
-    return step
+    indicator = lines[0].strip() if lines else ""
+    if indicator in _FOLDED_SCALAR_INDICATORS:
+        raise ValueError("folded block scalars are not checked; use `|`")
+    if indicator in _BLOCK_SCALAR_INDICATORS:
+        lines = lines[1:]
+    return _dedent(lines)
 
 
 def _job_block(text, job_name):
@@ -105,12 +123,84 @@ def _job_block(text, job_name):
     return "\n".join(lines[start:end])
 
 
+def _uses_step_block(text, action):
+    """The raw text of one ``- uses: <action>`` step: its own line plus every
+    following line of that step's block, stopping at the next step at the same
+    indent (``- ``) or at a dedent out of the block. A text scan, not a real
+    YAML parse (see the module docstring), so a step's ``with:`` keys can be
+    asserted without adding PyYAML to the stdlib-only lint tier."""
+    lines = text.splitlines()
+    start = next((i for i, line in enumerate(lines)
+                  if re.match(rf"^\s*-\s*uses:\s*{re.escape(action)}\s*$", line)),
+                 None)
+    if start is None:
+        return None
+    indent = len(lines[start]) - len(lines[start].lstrip())
+    end = len(lines)
+    for j in range(start + 1, len(lines)):
+        line = lines[j]
+        if not line.strip():
+            continue
+        line_indent = len(line) - len(line.lstrip())
+        if line_indent < indent or (line_indent == indent
+                                    and line.lstrip().startswith("- ")):
+            end = j
+            break
+    return "\n".join(lines[start:end])
+
+
+def _named_step_blocks(text):
+    """Every ``- name:`` step in a workflow, keyed by its name: the step's own
+    line plus every following line up to the next step at the same indent or a
+    dedent. A text scan, not a real YAML parse (see the module docstring), so a
+    step's ``env:`` keys can be asserted without adding PyYAML to the
+    stdlib-only lint tier. An unnamed step (a bare ``- uses:``) has no entry."""
+    lines = text.splitlines()
+    steps, i = {}, 0
+    while i < len(lines):
+        match = re.match(r"^(\s*)-\s+name:\s*(.+?)\s*$", lines[i])
+        if match is None:
+            i += 1
+            continue
+        indent, name = len(match.group(1)), match.group(2)
+        end = len(lines)
+        for j in range(i + 1, len(lines)):
+            line = lines[j]
+            if not line.strip():
+                continue
+            line_indent = len(line) - len(line.lstrip())
+            if line_indent < indent or (line_indent == indent
+                                        and line.lstrip().startswith("- ")):
+                end = j
+                break
+        steps[name] = "\n".join(lines[i:end])
+        i = end
+    return steps
+
+
+def _named_step_shell(text, name):
+    """The dedented ``run:`` body of one ``- name:`` step, or ``None`` when
+    the step or its block-scalar ``run:`` is absent. A text scan, not a YAML
+    parse (see the module docstring), so a workflow's own shell block can be
+    executed in a temp repository without adding PyYAML to the stdlib-only
+    lint tier."""
+    block = _named_step_blocks(text).get(name)
+    if block is None:
+        return None
+    match = re.search(r"(?m)^\s+run:\s*\|[-+]?\s*$", block)
+    if match is None:
+        return None
+    lines = block[match.end():].splitlines()[1:]
+    return _dedent(lines)
+
+
 class TestWorkflowsAreDiscovered(unittest.TestCase):
     def test_all_known_workflows_are_found(self):
         # A canary against an over-narrow directory listing silently
         # checking nothing.
         self.assertEqual(_workflow_files(),
-                          ["calibration.yml", "ci.yml", "daily.yml", "intraday.yml"])
+                          ["calibration.yml", "ci.yml", "daily.yml", "gap.yml",
+                           "intraday.yml"])
 
 
 class TestWorkflowsPassAStructuralSanityScan(unittest.TestCase):
@@ -127,11 +217,11 @@ class TestWorkflowsPassAStructuralSanityScan(unittest.TestCase):
 
 
 class TestNoStaleTwentyTwoZeroDailyRunPhrasing(unittest.TestCase):
-    """Guard against the stale "22:00 daily run" comment class: daily.yml
-    fires at 17:00Z and sleeps to the 22:30Z collection target (see
-    daily.yml's own "Sleep until the 22:30Z sample target" step) — there has
-    never been a 22:00 daily run. A comment naming one names a schedule that
-    does not exist."""
+    """Guard against the stale "22:00 daily run" comment class: daily.yml's
+    relay attempts sleep to the 22:30Z collection target (see daily.yml's own
+    "Sleep until the 22:30Z sample target" step) — there has never been a
+    22:00 daily run. A comment naming one names a schedule that does not
+    exist."""
 
     def test_no_workflow_names_a_22_00_daily_run(self):
         for name in _workflow_files():
@@ -140,9 +230,54 @@ class TestNoStaleTwentyTwoZeroDailyRunPhrasing(unittest.TestCase):
                 self.assertNotIn("22:00 daily run", text)
 
 
+class TestShellTextMatchesWhatActionsRuns(unittest.TestCase):
+    """``_shell_text`` returns the dedented script GitHub Actions executes.
+
+    YAML removes a block scalar's indentation before the shell sees the body,
+    so a check that keeps the indentation is not checking the same program.
+    The heredoc case is why this matters: its delimiter must start at the
+    first column, and an indented ``EOF`` silently swallows the lines after
+    it even though a plain ``sh -n`` often accepts it."""
+
+    def test_a_block_scalar_is_dedented(self):
+        step = " |\n          echo one\n          echo two"
+        self.assertEqual(_shell_text(step), "echo one\necho two")
+
+    def test_a_heredoc_delimiter_lands_in_the_first_column(self):
+        step = (" |\n"
+                "          while read -r a b; do\n"
+                "            echo \"$a\"\n"
+                "          done <<EOF\n"
+                "          $findings\n"
+                "          EOF")
+        self.assertEqual(_shell_text(step).splitlines()[-1], "EOF")
+
+    def test_a_single_line_step_keeps_its_command(self):
+        self.assertEqual(_shell_text(" pip install -r requirements.txt"),
+                         "pip install -r requirements.txt")
+
+    def test_relative_indentation_inside_the_block_is_kept(self):
+        step = " |\n          if true; then\n            echo hi\n          fi"
+        self.assertEqual(_shell_text(step),
+                         "if true; then\n  echo hi\nfi")
+
+    def test_blank_lines_are_kept(self):
+        step = " |\n          echo one\n\n          echo two"
+        self.assertEqual(_shell_text(step), "echo one\n\necho two")
+
+    def test_an_empty_block_is_empty(self):
+        self.assertEqual(_shell_text(" |"), "")
+
+    def test_a_folded_block_is_refused_loudly(self):
+        with self.assertRaises(ValueError):
+            _shell_text(" >\n          echo one")
+
+
 class TestRunBlocksAreShellClean(unittest.TestCase):
-    """``sh -n`` every ``run:`` block ``support.workflow_run_steps``
-    extracts — a syntax-only check; nothing in any block actually runs."""
+    """Both ``sh -n`` and ``bash -n`` every ``run:`` block
+    ``support.workflow_run_steps`` extracts — a syntax-only check; nothing in
+    any block actually runs. GitHub runs a step with bash, while the CI
+    runner's ``sh`` is dash, so the two catch different classes of breakage."""
 
     def test_every_run_block_parses_as_shell(self):
         checked = 0
@@ -150,14 +285,17 @@ class TestRunBlocksAreShellClean(unittest.TestCase):
             steps = support.workflow_run_steps(_path(name))
             for i, step in enumerate(steps):
                 text = _shell_text(step)
-                proc = subprocess.run(["sh", "-n", "-c", text],
-                                       capture_output=True, text=True)
-                checked += 1
-                with self.subTest(workflow=name, step=i):
-                    self.assertEqual(proc.returncode, 0,
-                                      f"{name} run-block {i} failed `sh -n`: {proc.stderr}")
+                for shell in ("sh", "bash"):
+                    proc = subprocess.run([shell, "-n", "-c", text],
+                                          capture_output=True, text=True)
+                    checked += 1
+                    with self.subTest(workflow=name, step=i, shell=shell):
+                        self.assertEqual(
+                            proc.returncode, 0,
+                            f"{name} run-block {i} failed `{shell} -n`: "
+                            f"{proc.stderr}")
         # A canary against workflow_run_steps silently finding nothing to check.
-        self.assertGreaterEqual(checked, 20)
+        self.assertGreaterEqual(checked, 40)
 
 
 class TestConcurrencyGroupsAreDistinctWherePresent(unittest.TestCase):
@@ -174,8 +312,8 @@ class TestConcurrencyGroupsAreDistinctWherePresent(unittest.TestCase):
             m = re.search(r"^\s*group:\s*(\S+)", text, re.M)
             if m:
                 groups[name] = m.group(1)
-        # A canary: calibration/daily/intraday must all be found with a group.
-        expected = {"calibration.yml", "daily.yml", "intraday.yml"}
+        # A canary: calibration/daily/gap/intraday must all be found with a group.
+        expected = {"calibration.yml", "daily.yml", "gap.yml", "intraday.yml"}
         self.assertEqual(set(groups) & expected, expected)
         names = list(groups.values())
         self.assertEqual(len(names), len(set(names)),
@@ -186,6 +324,434 @@ class TestConcurrencyGroupsAreDistinctWherePresent(unittest.TestCase):
         self.assertIsNone(re.search(r"^concurrency:", text, re.M),
                            "ci.yml legitimately has no concurrency group — "
                            "its push and pull_request runs are meant to overlap")
+
+
+class TestDailyCheckoutReadsTheHeadOfMain(unittest.TestCase):
+    """daily.yml's checkout must pin ``ref: main``. A scheduled attempt is
+    created hours before it runs, so its event SHA is stale by the time it
+    starts; the row guard reads data/summary.csv, and a checkout of that SHA
+    would miss a row a concurrent attempt had already pushed."""
+
+    def test_daily_checkout_pins_ref_main(self):
+        block = _uses_step_block(support.read_text(_path("daily.yml")),
+                                  "actions/checkout@v6")
+        if block is None:
+            self.fail("daily.yml has no actions/checkout@v6 step")
+        self.assertRegex(block, r"(?m)^\s+with:\s*$",
+                         "the daily checkout declares no `with:` block")
+        self.assertRegex(block, r"(?m)^\s+ref:\s*main\s*$",
+                         "the daily checkout must pin `ref: main` at execution")
+
+
+class TestRowDateIsBoundToTheDecision(unittest.TestCase):
+    """The row date is an identity, bound once by the Decide step.
+
+    The Decide step reads ``<decision> <row_date>`` from tools/daily_window.py
+    and exports both tokens; the Collect step and the sample-hour notice read
+    the row identity, so those two bind ``TREMOR_ROW_DATE`` and nothing else
+    does. The derive, audit, pending and calendar steps keep the wall-clock
+    China date: a pending ``date`` predicate and the metrics-freshness check
+    are calendar questions, so a late row honestly trips freshness instead of
+    dragging the calendar with it."""
+
+    _COLLECT = "Collect today's readings"
+    _NOTICE = "Notice a counted sample-hour refusal"
+
+    def _steps(self):
+        return _named_step_blocks(support.read_text(_path("daily.yml")))
+
+    def test_decide_exports_the_decision_and_the_row_date(self):
+        block = self._steps()["Decide whether this attempt can reach the target"]
+        self.assertIn("tools/daily_window.py", block)
+        self.assertIn('echo "decision=$decision" >> "$GITHUB_OUTPUT"', block)
+        self.assertIn('echo "row_date=$row_date" >> "$GITHUB_OUTPUT"', block)
+
+    def test_only_the_collect_and_notice_steps_bind_the_row_date(self):
+        bound = {name for name, block in self._steps().items()
+                 if "TREMOR_ROW_DATE" in block}
+        self.assertEqual(
+            bound, {self._COLLECT, self._NOTICE},
+            "TREMOR_ROW_DATE must stay scoped to row identity: Collect and the "
+            "sample-hour notice. Derive, audit, pending and the calendar steps "
+            "keep the wall-clock China date")
+
+    def test_the_binding_reads_the_decide_output(self):
+        for name in (self._COLLECT, self._NOTICE):
+            with self.subTest(step=name):
+                self.assertIn(
+                    "TREMOR_ROW_DATE: ${{ steps.window.outputs.row_date }}",
+                    self._steps()[name])
+
+    def test_the_commit_messages_carry_the_row_date(self):
+        steps = self._steps()
+        for name, kind in (
+                ("Commit the day", "data"),
+                ("Derive levels and drifts, render charts, commit", "derived")):
+            with self.subTest(step=name):
+                block = steps[name]
+                self.assertIn("ROW_DATE: ${{ steps.window.outputs.row_date }}",
+                              block)
+                self.assertIn(f'tools/ci_push.sh "{kind}: $ROW_DATE"', block)
+                self.assertNotIn("date +%F", block,
+                                 "the commit date is the decision's row date, "
+                                 "not a second clock read")
+
+
+class TestDailySleepRecomputesAtItsOwnStart(unittest.TestCase):
+    """The Sleep step recomputes the wait at its own start.
+
+    The Decide step measures the countdown before setup, pip and the gate, so by
+    the time the sleep begins the countdown is stale by however long that work
+    took. The step asks the helper for the seconds still left for the decision's
+    row date and sleeps exactly that, so a slow gate shortens the wait instead
+    of pushing the 22:30Z sample late. The row date is the Decide output, passed
+    in: the Sleep is not a row-identity step, and it must not re-derive a date
+    from the wall clock."""
+
+    _SLEEP = "Sleep until the 22:30Z sample target"
+    _GATE = "Check the scoring rules"
+
+    def _steps(self):
+        return _named_step_blocks(support.read_text(_path("daily.yml")))
+
+    def test_the_sleep_asks_the_helper_for_the_remaining_seconds(self):
+        block = self._steps()[self._SLEEP]
+        self.assertIn("tools/daily_window.py --remaining", block)
+        self.assertIn('"$ROW_DATE"', block)
+        self.assertIn('seconds="$(', block)
+        self.assertIn('sleep "$seconds"', block,
+                      "the sleep must wait the recomputed seconds, not a "
+                      "literal or a second countdown")
+
+    def test_the_sleep_binds_the_decide_row_date(self):
+        block = self._steps()[self._SLEEP]
+        self.assertIn("ROW_DATE: ${{ steps.window.outputs.row_date }}", block)
+        self.assertNotIn("date +%F", block,
+                         "the wait targets the decision's row date, not a "
+                         "second calendar read")
+
+    def test_the_sleep_does_not_reuse_the_pre_gate_countdown(self):
+        block = self._steps()[self._SLEEP]
+        self.assertNotIn("${DECISION#sleep:}", block,
+                         "the decision's countdown predates the gate; the "
+                         "sleep must recompute at its own start")
+
+    def test_the_sleep_runs_after_the_gate_and_before_the_collect(self):
+        steps = list(self._steps())
+        self.assertLess(steps.index(self._GATE), steps.index(self._SLEEP),
+                        "broken rules fail fast before a 5.5h wait")
+        self.assertLess(steps.index(self._SLEEP),
+                        steps.index("Collect today's readings"),
+                        "the sleep must precede the collect it delays")
+
+
+class TestTheRelayHelpersUsePython3(unittest.TestCase):
+    """The Decide and Sleep steps invoke tools/daily_window.py with
+    ``python3``.
+
+    The Decide step runs BEFORE actions/setup-python, so the ``python``
+    launcher that every later step uses does not exist yet: only the
+    versioned interpreter name is guaranteed on the runner image. A bare
+    ``python`` there fails before a decision is read, and the attempt exits
+    without ever collecting. The Sleep step keeps the same call shape so one
+    helper never runs through two names in one job."""
+
+    _HELPER = "tools/daily_window.py"
+    _DECIDE = "Decide whether this attempt can reach the target"
+    _SLEEP = "Sleep until the 22:30Z sample target"
+    _SETUP = "actions/setup-python@v6"
+
+    def _steps(self):
+        return _named_step_blocks(support.read_text(_path("daily.yml")))
+
+    def test_both_helper_calls_use_python3(self):
+        steps = self._steps()
+        for name in (self._DECIDE, self._SLEEP):
+            with self.subTest(step=name):
+                block = steps[name]
+                self.assertRegex(
+                    block, r"\bpython3\s+" + re.escape(self._HELPER),
+                    f"the {name} step must call the helper with python3")
+                self.assertNotRegex(
+                    block, r"(?<![\w.])python\s+" + re.escape(self._HELPER),
+                    "a bare `python` is the setup-python launcher, which the "
+                    "Decide step runs before")
+
+    def test_the_decide_step_runs_before_setup_python(self):
+        text = support.read_text(_path("daily.yml"))
+        self.assertLess(
+            text.index(self._DECIDE), text.index(self._SETUP),
+            "the Decide step precedes the interpreter setup; its helper call "
+            "must not rely on it")
+
+
+class TestDailyPostSleepRecheck(unittest.TestCase):
+    """After the sleep, the attempt re-reads the row guard from the published
+    head of main: a second write is impossible, and a fetch that cannot
+    complete does not cost the day.
+
+    The step's own shell is extracted from daily.yml and RUN against a temp
+    repository with a real bare remote, so these bind the behaviour — the
+    existing-row, absent-row, fetch-failure and fast-forward paths — and not
+    just the prose that describes it."""
+
+    _STEP = "Recheck the published row after the sleep"
+    _ROW_DATE = "2026-11-27"
+    _GATED = (
+        "Collect today's readings",
+        "Commit the day",
+        "Derive levels and drifts, render charts, commit",
+        "Audit that today's row replays",
+        "Audit the committed record",
+        "Audit that the dashboard renders",
+        "Notice a counted sample-hour refusal",
+    )
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.tmp = self._tmp.name
+
+    def _git(self, cwd, *args):
+        env = dict(os.environ)
+        env["GIT_CONFIG_NOSYSTEM"] = "1"
+        proc = subprocess.run(
+            ["git", "-c", "user.name=tremor-test",
+             "-c", "user.email=test@example.invalid", *args],
+            cwd=cwd, env=env, capture_output=True, text=True)
+        self.assertEqual(proc.returncode, 0,
+                         f"git {' '.join(args)} failed: {proc.stderr}")
+        return proc
+
+    def _write_summary(self, root, rows):
+        path = os.path.join(root, "data", "summary.csv")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write("date,trembling_count\n")
+            for row in rows:
+                fh.write(f"{row},0\n")
+
+    def _seed(self, rows):
+        """A bare origin plus a seed clone holding the first commit."""
+        origin = os.path.join(self.tmp, "origin.git")
+        seed = os.path.join(self.tmp, "seed")
+        self._git(self.tmp, "init", "-q", "--bare", "-b", "main", origin)
+        self._git(self.tmp, "init", "-q", "-b", "main", seed)
+        self._write_summary(seed, rows)
+        self._git(seed, "add", ".")
+        self._git(seed, "commit", "-q", "-m", "seed")
+        self._git(seed, "remote", "add", "origin", origin)
+        self._git(seed, "push", "-q", "-u", "origin", "main")
+        return origin, seed
+
+    def _clone(self, origin):
+        """A depth-1 clone: the shape actions/checkout gives the job."""
+        work = os.path.join(self.tmp, "work")
+        self._git(self.tmp, "clone", "-q", "--depth=1",
+                  "file://" + origin, work)
+        return work
+
+    def _advance(self, seed, rows, extra=None):
+        """A commit on origin that the clone has not seen yet."""
+        self._write_summary(seed, rows)
+        if extra:
+            path = os.path.join(seed, extra)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write("x\n")
+        self._git(seed, "add", "-A")
+        self._git(seed, "commit", "-q", "-m", "advance")
+        self._git(seed, "push", "-q", "origin", "main")
+
+    def _recheck(self, work):
+        """Run the step's own shell in ``work``; return (proc, env file)."""
+        script = _named_step_shell(support.read_text(_path("daily.yml")),
+                                   self._STEP)
+        if script is None:
+            self.fail(f"daily.yml has no `{self._STEP}` run block")
+        env_file = os.path.join(self.tmp, "github_env")
+        open(env_file, "w", encoding="utf-8").close()
+        env = dict(os.environ)
+        env.update({"GITHUB_ENV": env_file, "ROW_DATE": self._ROW_DATE})
+        proc = subprocess.run(["bash", "-e", "-c", script], cwd=work,
+                              env=env, capture_output=True, text=True)
+        with open(env_file, encoding="utf-8") as fh:
+            return proc, fh.read()
+
+    def _guard(self, env_text):
+        values = re.findall(r"(?m)^ROW_EXISTS=(\d)$", env_text)
+        self.assertTrue(values,
+                        f"the recheck set no ROW_EXISTS: {env_text!r}")
+        return values[-1]
+
+    def test_an_existing_row_skips_the_collect(self):
+        origin, seed = self._seed([])
+        work = self._clone(origin)
+        self._advance(seed, [self._ROW_DATE])
+        proc, env_text = self._recheck(work)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(self._guard(env_text), "1")
+
+    def test_an_absent_row_keeps_the_collect(self):
+        origin, seed = self._seed([])
+        work = self._clone(origin)
+        self._advance(seed, ["2026-11-28"])
+        proc, env_text = self._recheck(work)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(self._guard(env_text), "0")
+
+    def test_a_failed_fetch_is_fail_open(self):
+        origin, _ = self._seed([])
+        work = self._clone(origin)
+        self._git(work, "remote", "set-url", "origin",
+                  os.path.join(self.tmp, "gone.git"))
+        proc, env_text = self._recheck(work)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(self._guard(env_text), "0",
+                         "a fetch that cannot complete keeps the decision's "
+                         "guard instead of losing the day")
+
+    def test_the_worktree_fast_forwards_to_origin(self):
+        origin, seed = self._seed([])
+        work = self._clone(origin)
+        self._advance(seed, [self._ROW_DATE], extra="data/flights.csv")
+        proc, _ = self._recheck(work)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(
+            self._git(work, "rev-parse", "HEAD").stdout.strip(),
+            self._git(seed, "rev-parse", "main").stdout.strip(),
+            "the recheck must fast-forward the worktree onto origin/main")
+        self.assertTrue(
+            os.path.exists(os.path.join(work, "data", "flights.csv")),
+            "the fast-forwarded worktree carries origin's files")
+
+    def test_the_recheck_reads_the_published_summary_and_ff_merges(self):
+        block = _named_step_blocks(
+            support.read_text(_path("daily.yml")))[self._STEP]
+        self.assertRegex(
+            block,
+            r"(?m)^\s+ROW_DATE: \$\{\{ steps\.window\.outputs\.row_date \}\}"
+            r"\s*$")
+        self.assertIn("git fetch origin main", block)
+        self.assertIn("origin/main:data/summary.csv", block)
+        self.assertIn('echo "ROW_EXISTS=1" >> "$GITHUB_ENV"', block)
+        self.assertIn("git merge --ff-only origin/main", block)
+        self.assertIn("steps.window.outputs.decision != 'exit'", block)
+
+    def test_every_step_that_can_write_or_collect_carries_the_guard(self):
+        steps = _named_step_blocks(support.read_text(_path("daily.yml")))
+        for name in self._GATED:
+            with self.subTest(step=name):
+                self.assertIn(name, steps, f"daily.yml has no `{name}` step")
+                self.assertIn("env.ROW_EXISTS != '1'", steps[name],
+                              "a step that can write or collect must stop "
+                              "when the row is already published")
+
+
+class TestCommittedRecordPaths(unittest.TestCase):
+    """The relay and gap monitor read the committed record, not lookalikes.
+
+    These live in the lint tier because they name the record directory: a gate
+    test may not assert committed data (see test_side_channel). A wrong root
+    makes ``row_exists`` swallow FileNotFoundError and report every day absent,
+    so the relay would collect the same day repeatedly; a wrong gap root makes
+    every window day read as missing.
+    """
+
+    def test_the_summary_is_the_committed_record(self):
+        from tools import daily_window
+        self.assertEqual(daily_window.SUMMARY,
+                         os.path.join(ROOT, "data", "summary.csv"))
+
+    def test_the_gap_notice_reads_the_committed_record(self):
+        from tools import gap_notice
+        self.assertEqual(gap_notice.DATA, os.path.join(ROOT, "data"))
+
+
+class TestDailyRelayWiringIsBound(unittest.TestCase):
+    """The relay wiring is bound by lint, not only by prose: every
+    post-Decide step carries a decision gate, the sleep runs on the sleep
+    prefix, the recheck sets and raises ``ROW_EXISTS``, and the failure alarm
+    keeps ``failure()``.
+
+    The properties the earlier steps already bound stay in their own classes:
+    the checkout's ``ref: main`` in TestDailyCheckoutReadsTheHeadOfMain, the
+    Collect's ``TREMOR_ROW_DATE`` and the two commit messages in
+    TestRowDateIsBoundToTheDecision. This class covers the rest of the wiring,
+    so a step cannot be rewired without a lint failure."""
+
+    _DECIDE = "Decide whether this attempt can reach the target"
+    _SLEEP = "Sleep until the 22:30Z sample target"
+    _RECHECK = "Recheck the published row after the sleep"
+    _ALARM = "Raise the alarm on failure"
+    _EXIT_GATE = "steps.window.outputs.decision != 'exit'"
+    _SLEEP_GATE = "startsWith(steps.window.outputs.decision, 'sleep:')"
+    _WRITES = (
+        "Collect today's readings",
+        "Commit the day",
+        "Derive levels and drifts, render charts, commit",
+        "Audit that today's row replays",
+        "Audit the committed record",
+        "Audit that the dashboard renders",
+        "Notice a counted sample-hour refusal",
+    )
+
+    def _steps(self):
+        return _named_step_blocks(support.read_text(_path("daily.yml")))
+
+    def test_every_post_decide_step_carries_a_decision_gate(self):
+        steps = self._steps()
+        names = list(steps)
+        self.assertIn(self._DECIDE, names)
+        post_decide = names[names.index(self._DECIDE) + 1:]
+        self.assertIn(self._ALARM, post_decide,
+                      "daily.yml's failure alarm must follow the Decide step")
+        for name in post_decide:
+            if name == self._ALARM:
+                continue
+            with self.subTest(step=name):
+                block = steps[name]
+                self.assertTrue(
+                    self._EXIT_GATE in block or self._SLEEP_GATE in block,
+                    f"`{name}` runs after the Decide step and must carry the "
+                    "decision gate, or an exit attempt runs it for nothing")
+
+    def test_every_step_that_can_write_or_collect_carries_the_decision_gate(self):
+        steps = self._steps()
+        for name in self._WRITES + (self._RECHECK,):
+            with self.subTest(step=name):
+                self.assertIn(name, steps, f"daily.yml has no `{name}` step")
+                self.assertIn(
+                    self._EXIT_GATE, steps[name],
+                    "a step that can write or collect must run only on an "
+                    "attempt that decided to collect")
+
+    def test_the_sleep_uses_the_sleep_prefix(self):
+        block = self._steps()[self._SLEEP]
+        self.assertRegex(
+            block,
+            r"(?m)^\s+if:\s*startsWith\(steps\.window\.outputs\.decision, "
+            r"'sleep:'\)\s*$",
+            "the Sleep must run only on a sleep decision, never on a collect "
+            "or an exit")
+
+    def test_the_recheck_carries_row_exists(self):
+        block = self._steps()[self._RECHECK]
+        self.assertIn('echo "ROW_EXISTS=0" >> "$GITHUB_ENV"', block,
+                      "the recheck must default the guard before it decides")
+        self.assertIn('echo "ROW_EXISTS=1" >> "$GITHUB_ENV"', block,
+                      "a row published during the sleep must raise the guard")
+        self.assertNotIn("env.ROW_EXISTS", block,
+                         "the recheck is what raises the guard; gating it on "
+                         "the guard would skip the step that raises it")
+
+    def test_the_failure_alarm_keeps_failure(self):
+        block = self._steps()[self._ALARM]
+        self.assertRegex(block, r"(?m)^\s+if:\s*failure\(\)",
+                         "the alarm must fire on any failed step")
+        self.assertIn(self._EXIT_GATE, block,
+                      "an exit attempt installs nothing, so it has no failure "
+                      "worth an alarm")
 
 
 class TestDailyStepOrderIsGateCommitAudit(unittest.TestCase):
@@ -323,6 +889,153 @@ class TestRequirementsFileMatchesEachWorkflowsTier(unittest.TestCase):
                     # dev extras just because "requirements.txt" is also a
                     # substring-adjacent prefix of "requirements-dev.txt".
                     self.assertNotIn("requirements-dev.txt", text)
+
+
+_GH_STUB = """#!/bin/sh
+# Record the operation the workflow asked for and emulate the two list
+# outcomes the tests need. Nothing here talks to GitHub.
+if [ "$1" = "issue" ] && [ "$2" = "list" ]; then
+  echo "list $*" >> "$GH_LOG"
+  if [ "$GH_LIST_FAILS" = "1" ]; then
+    exit 1
+  fi
+  printf '%s' "$GH_LIST_OUT"
+elif [ "$1" = "issue" ] && [ "$2" = "create" ]; then
+  echo "create $4" >> "$GH_LOG"
+elif [ "$1" = "issue" ] && [ "$2" = "comment" ]; then
+  echo "comment $3" >> "$GH_LOG"
+fi
+exit 0
+"""
+
+
+class TestGapNoticeWorkflow(unittest.TestCase):
+    """gap.yml is a monitor: it reads data/, opens issues, writes nothing.
+
+    A workflow-file defect in this monitor must not abort a collection day, so
+    its shape is bound in the lint tier (the module docstring's gate/lint
+    split) rather than in tests/test_gap_notice.py. The scan step's own shell
+    is extracted and run against stub ``python3`` and ``gh`` executables, so
+    the per-date issue path and the failure path are bound by behaviour, not
+    by string assertions alone."""
+
+    PATH = _path("gap.yml")
+    STEP = "Scan the previous seven China days"
+    TOOL = "python3 tools/gap_notice.py"
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.tmp = self._tmp.name
+        self.bin = os.path.join(self.tmp, "bin")
+        os.makedirs(self.bin)
+        self.log_path = os.path.join(self.tmp, "gh.log")
+
+    def _text(self):
+        return support.read_text(self.PATH)
+
+    def _stub(self, name, body):
+        path = os.path.join(self.bin, name)
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(body)
+        os.chmod(path, 0o700)
+
+    def _run(self, findings, list_output="", list_fails=False):
+        """Run the scan step with stub tools; return (proc, gh operations)."""
+        script = _named_step_shell(self._text(), self.STEP)
+        if script is None:
+            self.fail(f"gap.yml has no `{self.STEP}` run block")
+        self._stub("python3", "#!/bin/sh\nprintf '%s' \"$FINDINGS\"\n")
+        self._stub("gh", _GH_STUB)
+        env = dict(os.environ)
+        env.update({
+            "PATH": self.bin + os.pathsep + env.get("PATH", ""),
+            "FINDINGS": findings,
+            "GH_LOG": self.log_path,
+            "GH_LIST_OUT": list_output,
+            "GH_LIST_FAILS": "1" if list_fails else "",
+            "GITHUB_SERVER_URL": "https://github.example",
+            "GITHUB_REPOSITORY": "owner/repo",
+            "GITHUB_RUN_ID": "7",
+            "GH_TOKEN": "unused",
+        })
+        proc = subprocess.run(["bash", "-e", "-c", script], cwd=self.tmp,
+                              env=env, capture_output=True, text=True)
+        log = []
+        if os.path.exists(self.log_path):
+            with open(self.log_path, encoding="utf-8") as handle:
+                log = handle.read().splitlines()
+        return proc, log
+
+    def test_the_schedule_runs_after_the_china_date_rollover(self):
+        self.assertIn('- cron: "30 16 * * *"', self._text())
+        self.assertEqual(support.cron_hours(self.PATH), [16])
+
+    def test_it_reads_main_and_holds_issue_permissions(self):
+        text = self._text()
+        self.assertIn("ref: main", text)
+        self.assertIn("contents: read", text)
+        self.assertIn("issues: write", text)
+        self.assertIn("group: tremor-gap", text)
+
+    def test_it_runs_the_stdlib_tool_on_python3(self):
+        steps = support.workflow_run_steps(self.PATH)
+        self.assertTrue(any(self.TOOL in step for step in steps),
+                        "gap.yml must run the notice tool on python3")
+
+    def test_it_never_writes_the_record(self):
+        text = self._text()
+        for command in ("ci_push.sh", "git add", "git commit", "git push"):
+            with self.subTest(command=command):
+                self.assertNotIn(command, text)
+
+    def test_a_clean_week_files_nothing(self):
+        proc, log = self._run("")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(log, [])
+        self.assertIn("no gap", proc.stdout)
+
+    def test_each_finding_opens_one_date_titled_issue(self):
+        proc, log = self._run("2026-11-24 missing\n2026-11-26 dark")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        lists = [line for line in log if line.startswith("list ")]
+        creates = [line for line in log if line.startswith("create ")]
+        self.assertEqual(len(lists), 2)
+        self.assertEqual(creates, [
+            "create tremor: daily row 2026-11-24",
+            "create tremor: daily row 2026-11-26",
+        ])
+        self.assertIn("--state open", lists[0])
+        self.assertIn("--jq .[0].number // empty", lists[0])
+        self.assertIn("--search tremor: daily row 2026-11-24 in:title",
+                      lists[0])
+        self.assertIn("--search tremor: daily row 2026-11-26 in:title",
+                      lists[1])
+
+    def test_an_existing_date_issue_is_appended_to(self):
+        proc, log = self._run("2026-11-26 dark", list_output="42")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        lists = [line for line in log if line.startswith("list ")]
+        comments = [line for line in log if line.startswith("comment ")]
+        self.assertEqual(len(lists), 1)
+        self.assertIn("--search tremor: daily row 2026-11-26 in:title",
+                      lists[0])
+        self.assertEqual(comments, ["comment 42"])
+
+    def test_a_list_failure_fails_the_step(self):
+        proc, log = self._run("2026-11-26 dark", list_fails=True)
+        self.assertEqual(proc.returncode, 1)
+        self.assertEqual(len(log), 1)
+        self.assertTrue(log[0].startswith("list "))
+        self.assertNotIn("create", "".join(log))
+
+    def test_the_loop_is_heredoc_fed_not_piped(self):
+        block = _named_step_blocks(self._text())[self.STEP]
+        self.assertIn("done <<EOF", block,
+                      "a heredoc keeps the loop in the main shell, so a "
+                      "failed gh call can still fail the step")
+        self.assertNotRegex(block, r"\|\s*while\s+read",
+                            "a pipe would run the issue loop in a subshell")
 
 
 if __name__ == "__main__":

@@ -10,13 +10,19 @@ import os
 import sys
 import tempfile
 import unittest
+from datetime import datetime, timezone
 from types import SimpleNamespace
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
+import collect  # noqa: E402  (ROOT set above)
 from fetchers import flights  # noqa: E402
-from tools.sample_guard_notice import notice_line, refused_lines  # noqa: E402
+from tools.sample_guard_notice import (  # noqa: E402
+    GUARD_PREFIX,
+    notice_line,
+    refused_lines,
+)
 
 GUARD = "no reading: sampled +0.6h from the 22:30Z target (CI delayed past the sleep window)"
 ON_TIME = "ADS-B regions [W/C Europe=165] [sampled 22:30:00Z]"
@@ -125,6 +131,16 @@ class TestNoticeLine(unittest.TestCase):
             writer = csv.DictWriter(handle, fieldnames=["date", "source_note"])
             writer.writeheader()
             writer.writerows(rows)
+
+
+class TestGuardPrefixMatchesTheCollector(unittest.TestCase):
+    def test_the_collector_writes_the_notice_prefix(self):
+        sampled = datetime(2026, 11, 26, 23, 10, tzinfo=timezone.utc)
+        raw, note, obs_date = collect.apply_sample_guard(
+            1.0, "source note", "2026-11-26", sampled, 22.5, 0.5)
+        self.assertIsNone(raw)
+        self.assertEqual(obs_date, "")
+        self.assertTrue(note.startswith(GUARD_PREFIX))
 
 
 class TestWorkflowPlacement(unittest.TestCase):

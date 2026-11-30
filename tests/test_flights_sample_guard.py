@@ -1,9 +1,9 @@
 """flights sample-hour guard (R25 follow-up, sleep-to-target scheme).
 
 flights is a concurrent SNAPSHOT scored against a baseline built at a fixed hour;
-daily.yml sleeps to 22:30Z so the sample lands there, and on the rare run delayed
-PAST the sleep window this guard refuses the off-hour reading rather than score a
-diurnal trough as a flight drop. The guard is a COLLECTION-time decision (never a
+daily.yml's relay sleeps to 22:30Z so the sample lands there, and on the rare
+attempt that cannot reach the window this guard refuses the off-hour reading
+rather than score a diurnal trough as a flight drop. The guard is a COLLECTION-time decision (never a
 scoring attr), frozen into the stored raw as dark. These test the pure helpers and
 read no committed record, so they are safe in the pre-collect gate.
 """
@@ -16,10 +16,14 @@ import unittest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-import collect
-import support
-from fetchers import cnh_cny
-from fetchers import flights
+import support  # noqa: E402  (ROOT set above)
+
+import collect  # noqa: E402  (ROOT set above)
+from fetchers import (  # noqa: E402  (ROOT set above)
+    cnh_cny,
+    flights,
+)
+from tools import daily_window  # noqa: E402  (ROOT set above)
 
 
 def _dt(H, M=0, S=0):
@@ -102,54 +106,138 @@ class TestFlightsDeclaration(unittest.TestCase):
 
 
 class TestScheduleArithmetic(unittest.TestCase):
-    """cron hour, sleep target and wait cap are three numbers that must agree.
+    """The relay's attempts, sleep cap and target are three numbers that must agree.
 
-    They are declared in two files and bound by nothing else: a cron edit alone
-    silently pushes every collection outside the guard's tolerance, which darks
-    the line daily while the whole suite stays green.
+    The old single-cron surface (17:00Z + a 19800s shell cap) is gone: the cap
+    and the target now live in tools/daily_window.py, and the workflow consumes
+    its sleep:<sec> decision. These bind the helper to the fetcher contract and
+    to the 6h job limit, so a cap or target edit cannot silently dark the line.
     """
 
     def setUp(self):
         self.daily = os.path.join(ROOT, ".github/workflows/daily.yml")
         self.blob = "\n".join(support.workflow_run_steps(self.daily))
-        target_h, target_m = re.search(r"today (\d\d):(\d\d):\d\d", self.blob).groups()
-        self.target = int(target_h) + int(target_m) / 60
 
-    def test_the_wait_cap_equals_the_gap_between_cron_and_target(self):
-        (cron_h,) = support.cron_hours(self.daily)
-        cap = int(re.search(r"-le\s+(\d+)", self.blob).group(1))
-        self.assertEqual(cap, int(round((self.target - cron_h) * 3600)),
-                         "the sleep cap must equal the cron-to-target gap")
+    def test_the_sleep_cap_leaves_room_under_the_job_limit(self):
+        """A GitHub-hosted job is killed at 6h; the DAY must be committed first.
 
-    def test_the_sleep_target_is_the_module_target(self):
-        self.assertEqual(self.target, flights.SAMPLE_TARGET_UTC_H)
-
-    def test_the_head_start_leaves_room_under_the_job_limit(self):
-        """A GitHub-hosted job is killed at 6h; the DAY must be committed before that.
-
-        Runtime is ``22:30Z - creation`` + the work after the sleep, so a run
-        created exactly on the cron slot is the worst case: it sleeps the whole
-        head-start. The day is made durable by the "Commit the day" step, which
-        runs right after collection and before every derive/audit step, so the
-        reserve this guards is sleep-to-commit, not sleep-to-finish. Measured:
-        post-sleep work to the end of the run was 1.1-2.4 min across 63 runs
-        (internal/plans/evidence-2026-11-07/daily-runs.json), and the collect
-        loop's own timeouts bound the pathological case well inside this reserve.
+        The cap is the worst case: an attempt created exactly MAX_SLEEP before
+        the target sleeps the whole cap. The day is made durable by the "Commit
+        the day" step, which runs right after collection and before every
+        derive/audit step, so the reserve this guards is sleep-to-commit, not
+        sleep-to-finish. Measured: post-sleep work to the end of the run was
+        1.1-2.4 min across 63 runs (internal/plans/evidence-2026-11-07/daily-runs.json).
         """
-        (cron_h,) = support.cron_hours(self.daily)
-        job_limit_min = 6 * 60
-        head_start_min = (self.target - cron_h) * 60
-        reserve = job_limit_min - head_start_min
+        reserve = datetime.timedelta(hours=6) - daily_window.MAX_SLEEP
         self.assertGreaterEqual(
-            reserve, 25,
-            f"a {head_start_min:.0f} min head-start leaves only "
-            f"{reserve:.0f} min of the 6h job limit for collection and the "
-            f"commit that makes the day durable")
+            reserve, datetime.timedelta(minutes=25),
+            f"a {daily_window.MAX_SLEEP} cap leaves only {reserve} of the 6h "
+            f"job limit for collection and the commit that makes the day durable")
 
-    def test_the_head_start_exceeds_the_tolerance(self):
-        (cron_h,) = support.cron_hours(self.daily)
-        self.assertGreater(flights.SAMPLE_TARGET_UTC_H - cron_h, flights.SAMPLE_TOL_H,
-                           "a head-start inside the tolerance cannot absorb any queue delay")
+    def test_the_target_is_the_module_target(self):
+        target = daily_window.target_for(datetime.date(2026, 11, 27))
+        self.assertEqual(target.hour + target.minute / 60,
+                         flights.SAMPLE_TARGET_UTC_H)
+        self.assertEqual(target.tzinfo, datetime.timezone.utc)
+
+    def test_the_workflow_consumes_the_helper_decision(self):
+        self.assertIn("tools/daily_window.py", self.blob)
+        self.assertIn("--remaining", self.blob,
+                      "the sleep recomputes its wait through the helper")
+        self.assertNotIn("-le 19800", self.blob,
+                         "the cap lives in daily_window.MAX_SLEEP, not the shell")
+
+    def test_the_sleep_cap_can_absorb_both_tolerances(self):
+        for mod in (flights, cnh_cny):
+            self.assertGreater(
+                daily_window.MAX_SLEEP,
+                datetime.timedelta(hours=mod.SAMPLE_TOL_H),
+                f"{mod.LINE}: a cap inside its tolerance cannot absorb a delay")
+
+    def test_the_relay_has_the_intended_attempt_hours(self):
+        self.assertEqual(support.cron_hours(self.daily),
+                         [3, 5, 7, 9, 11, 13, 15, 17, 18])
+
+    def test_the_sleep_cap_is_five_and_a_half_hours(self):
+        self.assertEqual(daily_window.MAX_SLEEP,
+                         datetime.timedelta(hours=5, minutes=30))
+
+
+class TestTheRelayGrid(unittest.TestCase):
+    """The relay absorbs 0-19h23m of queue delay and still lands on 22:30Z.
+
+    GitHub creates a scheduled run late by d hours, so the run starts at its
+    cron instant (``H:07Z``) plus d. Nine attempts 2h apart (the last two 1h)
+    mean that as d grows, an earlier attempt is the one whose start falls in
+    [17:00Z, 22:30Z], and it sleeps the rest of the wait to the target.
+    19h23m is the grid's end: at that delay the 03:07 attempt, the earliest,
+    starts exactly on target. The sweep uses the committed cron so the grid
+    tests the schedule that ships, not a copy of it.
+    """
+
+    DAILY = os.path.join(ROOT, ".github/workflows/daily.yml")
+    ROW_DATE = datetime.date(2026, 11, 28)   # target: 2026-11-27 22:30Z
+    _CRON = re.compile(r'cron:\s*["\']?\s*(\d+)\s+([\d,]+)\s+\*\s+\*\s+\*')
+
+    def _cron(self):
+        match = self._CRON.search(support.read_text(self.DAILY))
+        if match is None:
+            self.fail("daily.yml declares no daily cron")
+        return int(match.group(1)), [int(h) for h in match.group(2).split(",")]
+
+    def _landings(self, delay):
+        """(action, landing instant) for every attempt started ``delay`` late.
+
+        The China row date comes from the attempt's own start (UTC+8, no DST),
+        exactly as ``core.clock.china_today`` does: an attempt that starts
+        before 16:00Z still owns the previous day's row, whose target has
+        already passed, so it collects late instead of sleeping to this one.
+        """
+        minute, hours = self._cron()
+        created_day = self.ROW_DATE - datetime.timedelta(days=1)
+        landings = []
+        for hour in hours:
+            created = datetime.datetime.combine(
+                created_day, datetime.time(hour, minute),
+                tzinfo=datetime.timezone.utc)
+            now = created + delay
+            china_date = (now + datetime.timedelta(hours=8)).date()
+            action, seconds = daily_window.decide(now, china_date, False)
+            if action != "exit":
+                landings.append(
+                    (action, now + datetime.timedelta(seconds=seconds)))
+        return landings
+
+    def test_every_tenth_hour_of_delay_sleeps_one_attempt_to_the_target(self):
+        target = daily_window.target_for(self.ROW_DATE)
+        for step in range(194):  # 0.0h .. 19.3h, the 0.1h grid
+            delay = datetime.timedelta(minutes=6 * step)
+            with self.subTest(delay_hours=step / 10):
+                self.assertIn(
+                    ("sleep", target), self._landings(delay),
+                    f"a {step / 10}h queue delay leaves no attempt sleeping "
+                    f"to {target}")
+
+    def test_the_13h23m_boundary_sleeps_and_starts_on_target(self):
+        target = daily_window.target_for(self.ROW_DATE)
+        landings = self._landings(datetime.timedelta(hours=13, minutes=23))
+        self.assertIn(("sleep", target), landings)
+        self.assertIn(("collect", target), landings,
+                      "09:07Z + 13h23m is exactly the target")
+
+    def test_the_19h23m_boundary_is_the_end_of_the_grid(self):
+        target = daily_window.target_for(self.ROW_DATE)
+        # 03:07Z, the earliest attempt, starts exactly on target at 19h23m.
+        self.assertEqual(
+            [action for action, landing in
+             self._landings(datetime.timedelta(hours=19, minutes=23))
+             if landing == target],
+            ["collect"])
+        # One more minute and no attempt can still land there: late-only.
+        self.assertFalse(any(
+            landing == target
+            for _action, landing in
+            self._landings(datetime.timedelta(hours=19, minutes=24))))
 
 
 class TestCnhCnyDeclaresTheGuard(unittest.TestCase):

@@ -63,16 +63,24 @@ def cron_hours(path):
     pre-collect gate, which may only use the stdlib, and a dependency here
     would fail the daily run before a single row is written.
 
-    Captures only the FIRST hour field of each ``cron:`` line — a multi-hour
-    field such as ``"0 2,8,14,20 * * *"`` (intraday.yml) yields just its first
-    hour, not the full list. That is enough for the single-hour daily cron
-    this helper exists to bind; it does not parse comma-separated hour lists.
+    Captures the whole hour field and splits comma-separated lists: the daily
+    relay's ``7 3,5,7,9,11,13,15,17,18 * * *`` yields all nine attempts, and
+    the intraday's ``0 2,8,14,20 * * *`` yields all four samples. A single-hour
+    field still yields a one-element list.
     """
-    return [int(m) for m in re.findall(r'cron:\s*["\']?\s*\d+\s+(\d+)', _read(path))]
+    hours = []
+    for field in re.findall(r'cron:\s*["\']?\s*\d+\s+([\d,]+)', _read(path)):
+        hours.extend(int(h) for h in field.split(","))
+    return hours
 
 
 def workflow_run_steps(path):
-    """The text of every ``run:`` block in a workflow file."""
+    """The text of every ``run:`` block in a workflow file.
+
+    A block scalar (``run: |``) continues until the step dedents; an inline
+    value (``run: pip install ...``) is one line, so the step keys that follow
+    it are not folded into the returned shell.
+    """
     text = _read(path)
     steps, buf, indent = [], None, 0
     for line in text.splitlines():
@@ -84,9 +92,14 @@ def workflow_run_steps(path):
             else:
                 buf.append(line)
                 continue
-        if stripped.startswith("- run:") or stripped.startswith("run:"):
+        if stripped.startswith(("- run:", "run:")):
             indent = len(line) - len(line.lstrip())
-            buf = [line.split("run:", 1)[1]]
+            remainder = line.split("run:", 1)[1]
+            if (remainder.strip()
+                    and not remainder.strip().startswith(("|", ">"))):
+                steps.append(remainder)
+                continue
+            buf = [remainder]
     if buf is not None:
         steps.append("\n".join(buf))
     return steps
