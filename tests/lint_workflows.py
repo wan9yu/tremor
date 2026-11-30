@@ -25,6 +25,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -158,6 +159,24 @@ def _named_step_blocks(text):
         steps[name] = "\n".join(lines[i:end])
         i = end
     return steps
+
+
+def _named_step_shell(text, name):
+    """The dedented ``run:`` body of one ``- name:`` step, or ``None`` when
+    the step or its block-scalar ``run:`` is absent. A text scan, not a YAML
+    parse (see the module docstring), so a workflow's own shell block can be
+    executed in a temp repository without adding PyYAML to the stdlib-only
+    lint tier."""
+    block = _named_step_blocks(text).get(name)
+    if block is None:
+        return None
+    match = re.search(r"(?m)^\s+run:\s*\|[-+]?\s*$", block)
+    if match is None:
+        return None
+    lines = block[match.end():].splitlines()[1:]
+    indents = [len(line) - len(line.lstrip()) for line in lines if line.strip()]
+    cut = min(indents) if indents else 0
+    return "\n".join(line[cut:] if line.strip() else "" for line in lines)
 
 
 class TestWorkflowsAreDiscovered(unittest.TestCase):
@@ -312,6 +331,165 @@ class TestRowDateIsBoundToTheDecision(unittest.TestCase):
                 self.assertNotIn("date +%F", block,
                                  "the commit date is the decision's row date, "
                                  "not a second clock read")
+
+
+class TestDailyPostSleepRecheck(unittest.TestCase):
+    """After the sleep, the attempt re-reads the row guard from the published
+    head of main: a second write is impossible, and a fetch that cannot
+    complete does not cost the day.
+
+    The step's own shell is extracted from daily.yml and RUN against a temp
+    repository with a real bare remote, so these bind the behaviour — the
+    existing-row, absent-row, fetch-failure and fast-forward paths — and not
+    just the prose that describes it."""
+
+    _STEP = "Recheck the published row after the sleep"
+    _ROW_DATE = "2026-11-27"
+    _GATED = (
+        "Collect today's readings",
+        "Commit the day",
+        "Derive levels and drifts, render charts, commit",
+        "Audit that today's row replays",
+        "Audit the committed record",
+        "Audit that the dashboard renders",
+        "Notice a counted sample-hour refusal",
+    )
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.tmp = self._tmp.name
+
+    def _git(self, cwd, *args):
+        env = dict(os.environ)
+        env["GIT_CONFIG_NOSYSTEM"] = "1"
+        proc = subprocess.run(
+            ["git", "-c", "user.name=tremor-test",
+             "-c", "user.email=test@example.invalid", *args],
+            cwd=cwd, env=env, capture_output=True, text=True)
+        self.assertEqual(proc.returncode, 0,
+                         f"git {' '.join(args)} failed: {proc.stderr}")
+        return proc
+
+    def _write_summary(self, root, rows):
+        path = os.path.join(root, "data", "summary.csv")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write("date,trembling_count\n")
+            for row in rows:
+                fh.write(f"{row},0\n")
+
+    def _seed(self, rows):
+        """A bare origin plus a seed clone holding the first commit."""
+        origin = os.path.join(self.tmp, "origin.git")
+        seed = os.path.join(self.tmp, "seed")
+        self._git(self.tmp, "init", "-q", "--bare", "-b", "main", origin)
+        self._git(self.tmp, "init", "-q", "-b", "main", seed)
+        self._write_summary(seed, rows)
+        self._git(seed, "add", ".")
+        self._git(seed, "commit", "-q", "-m", "seed")
+        self._git(seed, "remote", "add", "origin", origin)
+        self._git(seed, "push", "-q", "-u", "origin", "main")
+        return origin, seed
+
+    def _clone(self, origin):
+        """A depth-1 clone: the shape actions/checkout gives the job."""
+        work = os.path.join(self.tmp, "work")
+        self._git(self.tmp, "clone", "-q", "--depth=1",
+                  "file://" + origin, work)
+        return work
+
+    def _advance(self, seed, rows, extra=None):
+        """A commit on origin that the clone has not seen yet."""
+        self._write_summary(seed, rows)
+        if extra:
+            path = os.path.join(seed, extra)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write("x\n")
+        self._git(seed, "add", "-A")
+        self._git(seed, "commit", "-q", "-m", "advance")
+        self._git(seed, "push", "-q", "origin", "main")
+
+    def _recheck(self, work):
+        """Run the step's own shell in ``work``; return (proc, env file)."""
+        script = _named_step_shell(support.read_text(_path("daily.yml")),
+                                   self._STEP)
+        if script is None:
+            self.fail(f"daily.yml has no `{self._STEP}` run block")
+        env_file = os.path.join(self.tmp, "github_env")
+        open(env_file, "w", encoding="utf-8").close()
+        env = dict(os.environ)
+        env.update({"GITHUB_ENV": env_file, "ROW_DATE": self._ROW_DATE})
+        proc = subprocess.run(["bash", "-e", "-c", script], cwd=work,
+                              env=env, capture_output=True, text=True)
+        with open(env_file, encoding="utf-8") as fh:
+            return proc, fh.read()
+
+    def _guard(self, env_text):
+        values = re.findall(r"(?m)^ROW_EXISTS=(\d)$", env_text)
+        self.assertTrue(values,
+                        f"the recheck set no ROW_EXISTS: {env_text!r}")
+        return values[-1]
+
+    def test_an_existing_row_skips_the_collect(self):
+        origin, seed = self._seed([])
+        work = self._clone(origin)
+        self._advance(seed, [self._ROW_DATE])
+        proc, env_text = self._recheck(work)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(self._guard(env_text), "1")
+
+    def test_an_absent_row_keeps_the_collect(self):
+        origin, seed = self._seed([])
+        work = self._clone(origin)
+        self._advance(seed, ["2026-11-28"])
+        proc, env_text = self._recheck(work)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(self._guard(env_text), "0")
+
+    def test_a_failed_fetch_is_fail_open(self):
+        origin, _ = self._seed([])
+        work = self._clone(origin)
+        self._git(work, "remote", "set-url", "origin",
+                  os.path.join(self.tmp, "gone.git"))
+        proc, env_text = self._recheck(work)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(self._guard(env_text), "0",
+                         "a fetch that cannot complete keeps the decision's "
+                         "guard instead of losing the day")
+
+    def test_the_worktree_fast_forwards_to_origin(self):
+        origin, seed = self._seed([])
+        work = self._clone(origin)
+        self._advance(seed, [self._ROW_DATE], extra="data/flights.csv")
+        proc, _ = self._recheck(work)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(
+            self._git(work, "rev-parse", "HEAD").stdout.strip(),
+            self._git(seed, "rev-parse", "main").stdout.strip(),
+            "the recheck must fast-forward the worktree onto origin/main")
+        self.assertTrue(
+            os.path.exists(os.path.join(work, "data", "flights.csv")),
+            "the fast-forwarded worktree carries origin's files")
+
+    def test_the_recheck_reads_the_published_summary_and_ff_merges(self):
+        block = _named_step_blocks(
+            support.read_text(_path("daily.yml")))[self._STEP]
+        self.assertIn("git fetch origin main", block)
+        self.assertIn("origin/main:data/summary.csv", block)
+        self.assertIn('echo "ROW_EXISTS=1" >> "$GITHUB_ENV"', block)
+        self.assertIn("git merge --ff-only origin/main", block)
+        self.assertIn("steps.window.outputs.decision != 'exit'", block)
+
+    def test_every_step_that_can_write_or_collect_carries_the_guard(self):
+        steps = _named_step_blocks(support.read_text(_path("daily.yml")))
+        for name in self._GATED:
+            with self.subTest(step=name):
+                self.assertIn(name, steps, f"daily.yml has no `{name}` step")
+                self.assertIn("env.ROW_EXISTS != '1'", steps[name],
+                              "a step that can write or collect must stop "
+                              "when the row is already published")
 
 
 class TestDailyStepOrderIsGateCommitAudit(unittest.TestCase):

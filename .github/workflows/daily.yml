@@ -118,8 +118,34 @@ jobs:
           echo "sleeping ${seconds}s until 22:30:00Z"
           sleep "$seconds"
 
-      - name: Collect today's readings
+      # The Decide step read the row guard when this attempt started; the
+      # sleep above can be 5.5h long, and another attempt (or a manual
+      # dispatch) may have pushed the day while this one waited. Re-read the
+      # published summary from origin/main, then fast-forward the worktree so
+      # the collect builds on what is actually published. ROW_EXISTS stops
+      # every step that can write or collect when the row is already there. A
+      # fetch that cannot complete is fail-open: a network blip must not cost
+      # the day, and the guard the decision read still stands.
+      - name: Recheck the published row after the sleep
+        id: recheck
         if: steps.window.outputs.decision != 'exit'
+        env:
+          ROW_DATE: ${{ steps.window.outputs.row_date }}
+        run: |
+          echo "ROW_EXISTS=0" >> "$GITHUB_ENV"
+          if ! git fetch origin main; then
+            echo "fetch of origin/main failed; keeping the decision's guard" >&2
+            exit 0
+          fi
+          summary="origin/main:data/summary.csv"
+          if git show "$summary" | grep -q "^${ROW_DATE},"; then
+            echo "ROW_EXISTS=1" >> "$GITHUB_ENV"
+            echo "$ROW_DATE is already published; skipping the collect"
+          fi
+          git merge --ff-only origin/main
+
+      - name: Collect today's readings
+        if: steps.window.outputs.decision != 'exit' && env.ROW_EXISTS != '1'
         env:
           # The row identity this decision owns, not the wall date: see the
           # Decide step above. core.clock validates it and resolves it once.
@@ -142,7 +168,7 @@ jobs:
       # 16:00Z can finish after it, and the row it wrote is still the date it
       # decided on.
       - name: Commit the day
-        if: steps.window.outputs.decision != 'exit'
+        if: steps.window.outputs.decision != 'exit' && env.ROW_EXISTS != '1'
         env:
           ROW_DATE: ${{ steps.window.outputs.row_date }}
         run: |
@@ -155,7 +181,7 @@ jobs:
       # and the charts are presentation — a bug in either is worth an alarm,
       # never worth a lost day.
       - name: Derive levels and drifts, render charts, commit
-        if: steps.window.outputs.decision != 'exit'
+        if: steps.window.outputs.decision != 'exit' && env.ROW_EXISTS != '1'
         env:
           # Message only. The derive and pending scripts below keep the
           # wall-clock China date: their date predicates are calendar
@@ -188,7 +214,7 @@ jobs:
       # STABLE_SINCE in tools/replay.py, which forces the change to be
       # declared, not slipped in.
       - name: Audit that today's row replays
-        if: steps.window.outputs.decision != 'exit'
+        if: steps.window.outputs.decision != 'exit' && env.ROW_EXISTS != '1'
         run: python tools/replay.py --check
 
       # The record audits: replay of every committed row since STABLE_SINCE and
@@ -196,13 +222,13 @@ jobs:
       # which an upstream source can break at any time — which is exactly why
       # they run here, behind the commit, and never in the pre-collect gate.
       - name: Audit the committed record
-        if: steps.window.outputs.decision != 'exit'
+        if: steps.window.outputs.decision != 'exit' && env.ROW_EXISTS != '1'
         run: python -m unittest discover tests -p "audit_*.py"
 
       # Presentation, so it audits AFTER the commit for the same reason: a
       # broken dashboard is worth an alarm, never worth a lost day of data.
       - name: Audit that the dashboard renders
-        if: steps.window.outputs.decision != 'exit'
+        if: steps.window.outputs.decision != 'exit' && env.ROW_EXISTS != '1'
         run: node tests/render_smoke.js
 
       # A sample-hour refusal is a written row, not a failed collection. The job
@@ -214,7 +240,7 @@ jobs:
       # stays unchanged. No if: always() — an audit failure must not also
       # open the sample-hour issue.
       - name: Notice a counted sample-hour refusal
-        if: steps.window.outputs.decision != 'exit'
+        if: steps.window.outputs.decision != 'exit' && env.ROW_EXISTS != '1'
         env:
           # The notice names the row this attempt wrote, so it reads the same
           # bound row date as Collect. Audit, pending and the calendar checks
