@@ -381,6 +381,46 @@ class TestDailySleepRecomputesAtItsOwnStart(unittest.TestCase):
                         "the sleep must precede the collect it delays")
 
 
+class TestTheRelayHelpersUsePython3(unittest.TestCase):
+    """The Decide and Sleep steps invoke tools/daily_window.py with
+    ``python3``.
+
+    The Decide step runs BEFORE actions/setup-python, so the ``python``
+    launcher that every later step uses does not exist yet: only the
+    versioned interpreter name is guaranteed on the runner image. A bare
+    ``python`` there fails before a decision is read, and the attempt exits
+    without ever collecting. The Sleep step keeps the same call shape so one
+    helper never runs through two names in one job."""
+
+    _HELPER = "tools/daily_window.py"
+    _DECIDE = "Decide whether this attempt can reach the target"
+    _SLEEP = "Sleep until the 22:30Z sample target"
+    _SETUP = "actions/setup-python@v6"
+
+    def _steps(self):
+        return _named_step_blocks(support.read_text(_path("daily.yml")))
+
+    def test_both_helper_calls_use_python3(self):
+        steps = self._steps()
+        for name in (self._DECIDE, self._SLEEP):
+            with self.subTest(step=name):
+                block = steps[name]
+                self.assertRegex(
+                    block, r"\bpython3\s+" + re.escape(self._HELPER),
+                    f"the {name} step must call the helper with python3")
+                self.assertNotRegex(
+                    block, r"(?<![\w.])python\s+" + re.escape(self._HELPER),
+                    "a bare `python` is the setup-python launcher, which the "
+                    "Decide step runs before")
+
+    def test_the_decide_step_runs_before_setup_python(self):
+        text = support.read_text(_path("daily.yml"))
+        self.assertLess(
+            text.index(self._DECIDE), text.index(self._SETUP),
+            "the Decide step precedes the interpreter setup; its helper call "
+            "must not rely on it")
+
+
 class TestDailyPostSleepRecheck(unittest.TestCase):
     """After the sleep, the attempt re-reads the row guard from the published
     head of main: a second write is impossible, and a fetch that cannot

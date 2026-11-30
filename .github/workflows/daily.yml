@@ -51,17 +51,21 @@ jobs:
       # hours, and the delay is before the run exists; this attempt can only
       # decide what to do with the time it actually has. tools/daily_window.py
       # is pure and tested (tests/test_daily_window.py), reads data/summary.csv
-      # as the row guard, and prints `<decision> <row_date>`. The row date is
-      # the China-dated row this attempt owns, and it is exported with the
-      # decision so the steps that read row identity (Collect and the
-      # sample-hour notice) bind that date rather than re-derive one from the
-      # wall clock: a collect decided at 15:57Z can spend setup, pip and the
-      # gate past 16:00Z, when the wall date has rolled over. An exit attempt
-      # installs nothing; only an attempt that will collect pays for the gate.
+      # as the row guard, and prints `<decision> <row_date>`. It runs on
+      # `python3`: this step sits BEFORE actions/setup-python, so the versioned
+      # launcher is the only interpreter name the runner image guarantees.
+      #
+      # The row date is the China-dated row this attempt owns, and it is
+      # exported with the decision so the steps that read row identity (Collect
+      # and the sample-hour notice) bind that date rather than re-derive one
+      # from the wall clock: a collect decided at 15:57Z can spend setup, pip
+      # and the gate past 16:00Z, when the wall date has rolled over. An exit
+      # attempt installs nothing; only an attempt that will collect pays for
+      # the gate.
       - name: Decide whether this attempt can reach the target
         id: window
         run: |
-          output="$(python tools/daily_window.py)"
+          output="$(python3 tools/daily_window.py)"
           decision="${output%% *}"
           row_date="${output##* }"
           case "$row_date" in
@@ -117,13 +121,14 @@ jobs:
       # read, so the wait still targets the row this attempt owns and can only
       # be shorter than the decision's. A past-target recompute is 0 and the
       # collect runs at once; the sample-hour guard, not the shell, handles the
-      # hour.
+      # hour. The helper is called with `python3`, the name the Decide step
+      # uses, so one helper never runs through two names in one job.
       - name: Sleep until the 22:30Z sample target
         if: startsWith(steps.window.outputs.decision, 'sleep:')
         env:
           ROW_DATE: ${{ steps.window.outputs.row_date }}
         run: |
-          seconds="$(python tools/daily_window.py --remaining "$ROW_DATE")"
+          seconds="$(python3 tools/daily_window.py --remaining "$ROW_DATE")"
           echo "sleeping ${seconds}s until 22:30:00Z"
           sleep "$seconds"
 
