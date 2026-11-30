@@ -205,6 +205,30 @@ class TestMainPrintsBothTokens(unittest.TestCase):
             dw.main([])
         self.assertEqual(out.getvalue().split(), ["exit", "2026-11-27"])
 
+    def test_the_row_guard_receives_an_iso_date(self):
+        # ``row_exists`` compares the summary's date strings. Passing a date
+        # object would compare False for every row and silently disable the
+        # relay's guard, so the argument's type is the contract here.
+        seen = []
+
+        def guard(day):
+            seen.append(day)
+            return False
+
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), \
+                support.stub_attr(dw, "row_exists", guard), \
+                support.stub_attr(dw, "_now",
+                                  lambda: _at(date(2026, 11, 27), 3)), \
+                support.stub_attr(dw.clock, "china_today",
+                                  lambda: "2026-11-27"):
+            dw.main([])
+        self.assertEqual(seen, ["2026-11-27"])
+        self.assertEqual(out.getvalue().split(), ["collect", "2026-11-27"])
+
+    def test_row_exists_defaults_to_the_summary(self):
+        self.assertEqual(dw.row_exists.__defaults__, (dw.SUMMARY,))
+
 
 if __name__ == "__main__":
     unittest.main()

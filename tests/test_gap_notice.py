@@ -42,8 +42,8 @@ def _summary(directory, days):
 
 
 def _line(directory, name, rows):
-    _write_csv(os.path.join(directory, name + ".csv"), ["date", "status"],
-               rows)
+    _write_csv(os.path.join(directory, name + ".csv"),
+               ["date", "status", "source_note"], rows)
 
 
 class TestWindow(unittest.TestCase):
@@ -120,6 +120,17 @@ class TestSnapshotDark(unittest.TestCase):
             _line(directory, "cnh_cny",
                   [{"date": "2026-11-22", "status": "closed"}])
             self.assertFalse(gap_notice.snapshot_dark(
+                "cnh_cny", "2026-11-22", directory))
+
+    def test_a_weekend_sample_refusal_is_dark(self):
+        # The sample guard writes its sentence before scoring; a weekend row
+        # then lands as closed, not dark, and must still be reported.
+        with tempfile.TemporaryDirectory() as directory:
+            _line(directory, "cnh_cny",
+                  [{"date": "2026-11-22", "status": "closed",
+                    "source_note": ("no reading: sampled +0.7h from the "
+                                    "22:30Z target (CI delayed)")}])
+            self.assertTrue(gap_notice.snapshot_dark(
                 "cnh_cny", "2026-11-22", directory))
 
     def test_a_dark_row_on_another_day_does_not_hit(self):
@@ -234,11 +245,12 @@ class TestFindings(unittest.TestCase):
 
     def test_a_clean_week_has_no_findings(self):
         with tempfile.TemporaryDirectory() as directory:
-            _summary(directory, gap_notice.window(TODAY))
+            days = gap_notice.window(TODAY)
+            _summary(directory, days)
             _line(directory, "flights",
-                  [{"date": "2026-11-26", "status": "scoring"}])
+                  [{"date": day, "status": "scoring"} for day in days])
             _line(directory, "cnh_cny",
-                  [{"date": "2026-11-26", "status": "closed"}])
+                  [{"date": day, "status": "closed"} for day in days])
             self.assertEqual(gap_notice.findings(TODAY, directory), [])
 
 
@@ -265,7 +277,12 @@ class TestMain(unittest.TestCase):
 
     def test_a_clean_week_prints_nothing(self):
         with tempfile.TemporaryDirectory() as directory:
-            _summary(directory, gap_notice.window(TODAY))
+            days = gap_notice.window(TODAY)
+            _summary(directory, days)
+            _line(directory, "flights",
+                  [{"date": day, "status": "scoring"} for day in days])
+            _line(directory, "cnh_cny",
+                  [{"date": day, "status": "closed"} for day in days])
             self.assertEqual(self._run(directory), "")
 
     def test_a_finding_prints_its_date_and_reason(self):

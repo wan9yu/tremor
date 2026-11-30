@@ -15,10 +15,11 @@ covered. Re-reading a week on every run means a lost check is caught by the
 next one.
 
 ``missing`` names a window date with no ``data/summary.csv`` row. ``dark``
-names a window date whose fixed-hour snapshot line carries a ``dark`` status:
-those lines are the relay's sample-hour read, so a dark one is a day the
-collection happened while the pair the fixed-hour guard protects did not
-answer. A ``closed`` row is a weekend market closure, not a failure.
+names a window date whose fixed-hour snapshot line is dark: either the row's
+status is ``dark`` or its note carries the sample-hour guard's refusal
+sentence, which can land as ``closed`` on a weekend. Both mean the fixed-hour
+pair did not answer. A plain ``closed`` row is a weekend market closure, not a
+failure.
 
 The module is STDLIB ONLY: the gap workflow calls it without installing a
 dependency, so the monitor cannot turn its own missing package into a false
@@ -35,6 +36,7 @@ if ROOT not in sys.path:
 
 from core import clock  # noqa: E402  (path set above)
 from core.normalize import STATUS_DARK  # noqa: E402  (path set above)
+from tools.sample_guard_notice import GUARD_PREFIX  # noqa: E402  (path set above)
 
 DATA = os.path.join(ROOT, "data")
 # The fixed-hour snapshot lines, i.e. the lines that declare
@@ -70,11 +72,21 @@ def summary_dates(path):
 
 
 def snapshot_dark(line, day, data_dir):
-    """Whether ``line``'s row for ``day`` is dark (refused or failed read)."""
+    """Whether ``line``'s row for ``day`` is dark (refused or failed read).
+
+    The sample-hour guard writes ``no reading: sampled ...`` before scoring,
+    and a weekend row then lands as ``closed`` rather than ``dark``. The note
+    is checked too so that refusal cannot hide behind the weekend label.
+    """
     rows = _rows(os.path.join(data_dir, line + ".csv"))
-    return any((row.get("date") or "").strip() == day
-               and (row.get("status") or "").strip() == STATUS_DARK
-               for row in rows)
+    for row in rows:
+        if (row.get("date") or "").strip() != day:
+            continue
+        if (row.get("status") or "").strip() == STATUS_DARK:
+            return True
+        if (row.get("source_note") or "").lstrip().startswith(GUARD_PREFIX):
+            return True
+    return False
 
 
 def missing(today, summary_path, days=7):

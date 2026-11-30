@@ -139,5 +139,12 @@ class TestAcrossTheSixteenHundredRollover(_ClockCase):
             self.assertEqual(clock.china_today(), ROW)
 
 
+class TestRowDateEnvName(unittest.TestCase):
+    def test_the_variable_is_the_workflow_name(self):
+        # daily.yml passes this exact name; renaming the constant without the
+        # workflow would silently disable the row-date binding.
+        self.assertEqual(clock.ROW_DATE_ENV, "TREMOR_ROW_DATE")
+
+
 if __name__ == "__main__":
     unittest.main()
