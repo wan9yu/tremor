@@ -131,6 +131,35 @@ def _uses_step_block(text, action):
     return "\n".join(lines[start:end])
 
 
+def _named_step_blocks(text):
+    """Every ``- name:`` step in a workflow, keyed by its name: the step's own
+    line plus every following line up to the next step at the same indent or a
+    dedent. A text scan, not a real YAML parse (see the module docstring), so a
+    step's ``env:`` keys can be asserted without adding PyYAML to the
+    stdlib-only lint tier. An unnamed step (a bare ``- uses:``) has no entry."""
+    lines = text.splitlines()
+    steps, i = {}, 0
+    while i < len(lines):
+        match = re.match(r"^(\s*)-\s+name:\s*(.+?)\s*$", lines[i])
+        if match is None:
+            i += 1
+            continue
+        indent, name = len(match.group(1)), match.group(2)
+        end = len(lines)
+        for j in range(i + 1, len(lines)):
+            line = lines[j]
+            if not line.strip():
+                continue
+            line_indent = len(line) - len(line.lstrip())
+            if line_indent < indent or (line_indent == indent
+                                        and line.lstrip().startswith("- ")):
+                end = j
+                break
+        steps[name] = "\n".join(lines[i:end])
+        i = end
+    return steps
+
+
 class TestWorkflowsAreDiscovered(unittest.TestCase):
     def test_all_known_workflows_are_found(self):
         # A canary against an over-narrow directory listing silently
@@ -229,6 +258,60 @@ class TestDailyCheckoutReadsTheHeadOfMain(unittest.TestCase):
                          "the daily checkout declares no `with:` block")
         self.assertRegex(block, r"(?m)^\s+ref:\s*main\s*$",
                          "the daily checkout must pin `ref: main` at execution")
+
+
+class TestRowDateIsBoundToTheDecision(unittest.TestCase):
+    """The row date is an identity, bound once by the Decide step.
+
+    The Decide step reads ``<decision> <row_date>`` from tools/daily_window.py
+    and exports both tokens; the Collect step and the sample-hour notice read
+    the row identity, so those two bind ``TREMOR_ROW_DATE`` and nothing else
+    does. The derive, audit, pending and calendar steps keep the wall-clock
+    China date: a pending ``date`` predicate and the metrics-freshness check
+    are calendar questions, so a late row honestly trips freshness instead of
+    dragging the calendar with it."""
+
+    _COLLECT = "Collect today's readings"
+    _NOTICE = "Notice a counted sample-hour refusal"
+
+    def _steps(self):
+        return _named_step_blocks(support.read_text(_path("daily.yml")))
+
+    def test_decide_exports_the_decision_and_the_row_date(self):
+        block = self._steps()["Decide whether this attempt can reach the target"]
+        self.assertIn("tools/daily_window.py", block)
+        self.assertIn('echo "decision=$decision" >> "$GITHUB_OUTPUT"', block)
+        self.assertIn('echo "row_date=$row_date" >> "$GITHUB_OUTPUT"', block)
+
+    def test_only_the_collect_and_notice_steps_bind_the_row_date(self):
+        bound = {name for name, block in self._steps().items()
+                 if "TREMOR_ROW_DATE" in block}
+        self.assertEqual(
+            bound, {self._COLLECT, self._NOTICE},
+            "TREMOR_ROW_DATE must stay scoped to row identity: Collect and the "
+            "sample-hour notice. Derive, audit, pending and the calendar steps "
+            "keep the wall-clock China date")
+
+    def test_the_binding_reads_the_decide_output(self):
+        for name in (self._COLLECT, self._NOTICE):
+            with self.subTest(step=name):
+                self.assertIn(
+                    "TREMOR_ROW_DATE: ${{ steps.window.outputs.row_date }}",
+                    self._steps()[name])
+
+    def test_the_commit_messages_carry_the_row_date(self):
+        steps = self._steps()
+        for name, kind in (
+                ("Commit the day", "data"),
+                ("Derive levels and drifts, render charts, commit", "derived")):
+            with self.subTest(step=name):
+                block = steps[name]
+                self.assertIn("ROW_DATE: ${{ steps.window.outputs.row_date }}",
+                              block)
+                self.assertIn(f'tools/ci_push.sh "{kind}: $ROW_DATE"', block)
+                self.assertNotIn("date +%F", block,
+                                 "the commit date is the decision's row date, "
+                                 "not a second clock read")
 
 
 class TestDailyStepOrderIsGateCommitAudit(unittest.TestCase):

@@ -9,11 +9,18 @@ exists, every later attempt exits without collecting, so the relay can never
 double-write a day.
 
 The decision (``decide``) is pure and unit-tested; ``main`` only reads the clock
-and the summary and prints one token for the workflow:
+and the summary and prints one line for the workflow:
 
-    exit            another attempt owns the day, or this one is too early
-    sleep:<sec>     sleep to 22:30Z, then collect
-    collect         the target has passed and today's row is absent
+    exit <row_date>          another attempt owns the day, or this one is too early
+    sleep:<sec> <row_date>   sleep to 22:30Z, then collect
+    collect <row_date>       the target has passed and today's row is absent
+
+The row date is the identity of the row this decision owns, printed with the
+decision so the workflow binds it once (``TREMOR_ROW_DATE``) instead of
+re-deriving a date in shell. A collect decided at 15:57Z (China D) can spend
+setup, pip and the pre-collect gate past 16:00Z, when the wall clock names D+1;
+without the binding it would write an early D+1 row, leave D missing and block
+D+1. The sample time and the dark verdict still come from the measured clock.
 
 The module is STDLIB ONLY (it imports ``core.clock``, which is stdlib too):
 the workflow calls it before installing any dependency, so a no-op attempt
@@ -53,6 +60,17 @@ def row_exists(day, path=SUMMARY):
         return False
 
 
+def remaining(now, china_date):
+    """Seconds to wait before collecting ``china_date``, zero once it is due.
+
+    Never negative: the target is a lower bound on the sample time, and the
+    sample-hour guard -- not a negative sleep -- is what handles a late read.
+    The Sleep step recomputes this at its own start so a long gate cannot leave
+    the attempt sleeping past the target.
+    """
+    return max(0, int((target_for(china_date) - now).total_seconds()))
+
+
 def decide(now, china_date, today_has_row):
     """One attempt's action as ``(action, seconds)``.
 
@@ -65,19 +83,29 @@ def decide(now, china_date, today_has_row):
     """
     if today_has_row:
         return "exit", 0
-    wait = (target_for(china_date) - now).total_seconds()
-    if wait <= 0:
+    wait = remaining(now, china_date)
+    if wait == 0:
         return "collect", 0
     if wait <= MAX_SLEEP.total_seconds():
-        return "sleep", int(wait)
+        return "sleep", wait
     return "exit", 0
+
+
+def render(action, seconds, row_date):
+    """The one line ``main`` prints: ``<decision> <row_date>``.
+
+    ``row_date`` is the China-dated row this attempt owns, formatted once here
+    (ISO) so the workflow reads a single token and passes it down unchanged.
+    """
+    decision = f"sleep:{seconds}" if action == "sleep" else action
+    return f"{decision} {row_date.isoformat()}"
 
 
 def main():
     now = datetime.now(timezone.utc)
     today = date.fromisoformat(clock.china_today())
     action, seconds = decide(now, today, row_exists(today.isoformat()))
-    print(f"sleep:{seconds}" if action == "sleep" else action)
+    print(render(action, seconds, today))
 
 
 if __name__ == "__main__":

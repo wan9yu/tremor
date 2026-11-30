@@ -5,6 +5,8 @@ The decision is pure, but a wrong boundary either collects hours off the fixed
 network, no committed record (the row-exists test uses a temp summary). Gate
 tier: the daily workflow calls this before installing any dependency.
 """
+import contextlib
+import io
 import os
 import sys
 import tempfile
@@ -14,6 +16,8 @@ from pathlib import Path
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
+
+import support  # noqa: E402  (tests/ is on sys.path under discover)
 
 from tools import daily_window as dw  # noqa: E402
 
@@ -86,6 +90,53 @@ class TestRowExists(unittest.TestCase):
     def test_a_missing_summary_is_no_row(self):
         self.assertFalse(dw.row_exists("2026-11-27",
                                        "/nonexistent/summary.csv"))
+
+
+class TestRemaining(unittest.TestCase):
+    def test_a_future_target_counts_the_whole_wait(self):
+        self.assertEqual(dw.remaining(_at(date(2026, 11, 26), 17), TODAY),
+                         19800)
+
+    def test_on_the_target_waits_nothing(self):
+        self.assertEqual(
+            dw.remaining(_at(date(2026, 11, 26), 22, 30), TODAY), 0)
+
+    def test_past_the_target_waits_nothing(self):
+        # Never a negative sleep: the sample-hour guard, not the shell's sleep,
+        # is what handles a read that is late.
+        self.assertEqual(dw.remaining(_at(date(2026, 11, 27), 3), TODAY), 0)
+
+
+class TestRender(unittest.TestCase):
+    """The one printed line: ``<decision> <row_date>``.
+
+    The Decide step splits this line on whitespace and exports both tokens, so
+    the format is the helper's contract with the workflow.
+    """
+
+    def test_a_collect_carries_the_row_date(self):
+        self.assertEqual(dw.render("collect", 0, TODAY), "collect 2026-11-27")
+
+    def test_a_sleep_carries_the_seconds_and_the_row_date(self):
+        self.assertEqual(dw.render("sleep", 19800, TODAY),
+                         "sleep:19800 2026-11-27")
+
+    def test_an_exit_carries_the_row_date(self):
+        self.assertEqual(dw.render("exit", 0, TODAY), "exit 2026-11-27")
+
+
+class TestMainPrintsBothTokens(unittest.TestCase):
+    """``main`` reads the clock and the summary guard; both are stubbed here so
+    the test binds only the printed shape (gate tier: no committed record)."""
+
+    def test_the_line_is_the_decision_then_the_row_date(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), \
+                support.stub_attr(dw, "row_exists", lambda day: True), \
+                support.stub_attr(dw.clock, "china_today",
+                                  lambda: "2026-11-27"):
+            dw.main()
+        self.assertEqual(out.getvalue().split(), ["exit", "2026-11-27"])
 
 
 if __name__ == "__main__":

@@ -51,14 +51,28 @@ jobs:
       # hours, and the delay is before the run exists; this attempt can only
       # decide what to do with the time it actually has. tools/daily_window.py
       # is pure and tested (tests/test_daily_window.py), reads data/summary.csv
-      # as the row guard, and prints exit / sleep:<sec> / collect. An exit
-      # attempt installs nothing; only an attempt that will collect pays for
-      # the gate.
+      # as the row guard, and prints `<decision> <row_date>`. The row date is
+      # the China-dated row this attempt owns, and it is exported with the
+      # decision so the steps that read row identity (Collect and the
+      # sample-hour notice) bind that date rather than re-derive one from the
+      # wall clock: a collect decided at 15:57Z can spend setup, pip and the
+      # gate past 16:00Z, when the wall date has rolled over. An exit attempt
+      # installs nothing; only an attempt that will collect pays for the gate.
       - name: Decide whether this attempt can reach the target
         id: window
         run: |
-          decision="$(python tools/daily_window.py)"
+          output="$(python tools/daily_window.py)"
+          decision="${output%% *}"
+          row_date="${output##* }"
+          case "$row_date" in
+            [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) ;;
+            *)
+              echo "the window helper printed no row date: '$output'" >&2
+              exit 1
+              ;;
+          esac
           echo "decision=$decision" >> "$GITHUB_OUTPUT"
+          echo "row_date=$row_date" >> "$GITHUB_OUTPUT"
           case "$decision" in
             exit) echo "another attempt owns today's row — exiting"; exit 0 ;;
             sleep:*|collect) ;;
@@ -107,6 +121,9 @@ jobs:
       - name: Collect today's readings
         if: steps.window.outputs.decision != 'exit'
         env:
+          # The row identity this decision owns, not the wall date: see the
+          # Decide step above. core.clock validates it and resolves it once.
+          TREMOR_ROW_DATE: ${{ steps.window.outputs.row_date }}
           # FRED_API_KEY (credit spread) and FINGRID_API_KEY (grid frequency,
           # with a keyless Statnett fallback) are read from repo Secrets.
           # Flights (keyless community ADS-B) and the Korea premium need no key.
@@ -120,14 +137,18 @@ jobs:
       # fail here costs a day that cannot be re-fetched. tools/ci_push.sh is
       # the one home for the rebase-and-retry policy: the intraday sampler
       # shares this branch and scheduler delays have been observed to exceed
-      # the cron offset between the two. The commit is dated in China time to
-      # match the rows it carries.
+      # the cron offset between the two. The commit subject carries the row
+      # date the decision bound, not the wall clock: a collect decided before
+      # 16:00Z can finish after it, and the row it wrote is still the date it
+      # decided on.
       - name: Commit the day
         if: steps.window.outputs.decision != 'exit'
+        env:
+          ROW_DATE: ${{ steps.window.outputs.row_date }}
         run: |
           git config user.name "tremor-bot"
           git config user.email "actions@users.noreply.github.com"
-          tools/ci_push.sh "data: $(TZ=Asia/Shanghai date +%F)" data/ docs/data/
+          tools/ci_push.sh "data: $ROW_DATE" data/ docs/data/
 
       # Everything second-order comes after the data is safely pushed: the
       # level layer is DERIVED (recomputed in full from the component record)
@@ -135,6 +156,11 @@ jobs:
       # never worth a lost day.
       - name: Derive levels and drifts, render charts, commit
         if: steps.window.outputs.decision != 'exit'
+        env:
+          # Message only. The derive and pending scripts below keep the
+          # wall-clock China date: their date predicates are calendar
+          # questions, not row identity (see the Collect step above).
+          ROW_DATE: ${{ steps.window.outputs.row_date }}
         run: |
           python tools/level_layer.py
           python tools/drift_layer.py
@@ -143,7 +169,7 @@ jobs:
           python tools/episodes.py --markdown > radar-metrics.md
           python tools/pending.py --markdown >> radar-metrics.md
           python render.py
-          tools/ci_push.sh "derived: $(TZ=Asia/Shanghai date +%F)" \
+          tools/ci_push.sh "derived: $ROW_DATE" \
             charts/ data/levels.csv data/drifts.csv radar-metrics.md \
             docs/data/stuck.csv docs/data/leans.csv
 
@@ -190,6 +216,10 @@ jobs:
       - name: Notice a counted sample-hour refusal
         if: steps.window.outputs.decision != 'exit'
         env:
+          # The notice names the row this attempt wrote, so it reads the same
+          # bound row date as Collect. Audit, pending and the calendar checks
+          # below deliberately do not carry it.
+          TREMOR_ROW_DATE: ${{ steps.window.outputs.row_date }}
           GH_TOKEN: ${{ github.token }}
         run: |
           notice=$(python tools/sample_guard_notice.py)
