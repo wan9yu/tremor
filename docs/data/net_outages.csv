@@ -1764,3 +1764,4 @@ date,raw_value,z_score,trembling,direction,source_note,obs_date,status
 2026-11-28,,,0,,IODA request failed: ReadTimeout [sampled 00:19:19Z],,dark
 2026-11-29,,,0,,IODA HTTP 500 [sampled 22:39:32Z],,dark
 2026-11-30,,,0,,IODA HTTP 500 [sampled 22:57:58Z],,dark
+2026-12-01,1,-0.469,0,down,IODA 1 countries with ping-slash24 outages (24h to 2026-11-29 22:00Z) [Macedonia] [sampled 03:47:08Z],2026-11-29,scoring

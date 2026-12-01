@@ -909,3 +909,4 @@ date,raw_value,z_score,trembling,direction,source_note,obs_date,status
 2026-11-28,3.59,4.222,1,up,FRED BAMLHE00EHYIOAS OAS 2026-11-26 [sampled 01:34:04Z],2026-11-26,scoring
 2026-11-29,3.59,,0,,FRED BAMLHE00EHYIOAS OAS 2026-11-26 [sampled 22:39:57Z] [stale: observation already recorded],2026-11-26,stale
 2026-11-30,3.59,,0,,FRED BAMLHE00EHYIOAS OAS 2026-11-26 [sampled 22:58:22Z] [stale: observation already recorded],2026-11-26,stale
+2026-12-01,3.59,4.151,1,up,FRED BAMLHE00EHYIOAS OAS 2026-11-27 [sampled 03:47:34Z],2026-11-27,scoring
