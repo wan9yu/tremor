@@ -1766,3 +1766,4 @@ date,raw_value,z_score,trembling,direction,source_note,obs_date,status
 2026-11-30,,,0,,IODA HTTP 500 [sampled 22:57:58Z],,dark
 2026-12-01,1,-0.469,0,down,IODA 1 countries with ping-slash24 outages (24h to 2026-11-29 22:00Z) [Macedonia] [sampled 03:47:08Z],2026-11-29,scoring
 2026-12-02,3,0.469,0,up,"IODA 3 countries with ping-slash24 outages (24h to 2026-11-30 22:00Z) [Burundi, Egypt, Macedonia] [sampled 23:43:24Z]",2026-11-30,scoring
+2026-12-03,5,1.407,0,up,"IODA 5 countries with ping-slash24 outages (24h to 2026-12-01 22:00Z) [Burundi, Egypt, Macedonia, Malaysia, Saint Kitts And Nevis] [sampled 02:00:33Z]",2026-12-01,scoring
