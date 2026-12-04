@@ -333,3 +333,4 @@ date,raw_value,z_score,trembling,direction,source_note,obs_date,status
 2026-12-01,,,0,,PortWatch error body (code 400) [sampled 03:47:23Z],,dark
 2026-12-02,1933,1.606,0,up,"IMF PortWatch 28 chokepoints, total transits 2026-11-22 [sampled 23:43:39Z]",2026-11-22,scoring
 2026-12-03,1766,-0.779,0,down,"IMF PortWatch 28 chokepoints, total transits 2026-11-23 [sampled 02:01:49Z]",2026-11-23,scoring
+2026-12-04,1693,-1.841,0,down,"IMF PortWatch 28 chokepoints, total transits 2026-11-24 [sampled 04:07:17Z]",2026-11-24,scoring
