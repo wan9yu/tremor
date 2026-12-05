@@ -230,3 +230,4 @@ date,raw_value,z_score,trembling,direction,source_note,obs_date,status
 2026-12-03,54036,-0.191,0,down,HKMA aggregate balance 54036 HK$m (2026-12-02) [sampled 02:02:06Z],2026-12-02,scoring
 2026-12-04,54036,-0.195,0,down,HKMA aggregate balance 54036 HK$m (2026-12-03) [sampled 04:07:33Z],2026-12-03,scoring
 2026-12-05,54036,-0.195,0,down,HKMA aggregate balance 54036 HK$m (2026-12-04) [sampled 22:31:41Z],2026-12-04,scoring
+2026-12-06,54036,,0,,HKMA aggregate balance 54036 HK$m (2026-12-04) [sampled 22:31:51Z] [stale: observation already recorded],2026-12-04,stale
