@@ -167,3 +167,4 @@ date,raw_value,z_score,trembling,direction,source_note,obs_date,status
 2026-12-04,3.0104,2.371,0,up,Upbit KRW-BTC vs Coinbase USD @ 1319.70 KRW/USD [sampled 04:07:16Z],,scoring
 2026-12-05,4.0735,3.592,1,up,Upbit KRW-BTC vs Coinbase USD @ 1319.70 KRW/USD [sampled 22:31:23Z],,scoring
 2026-12-06,4.7664,4.289,1,up,Upbit KRW-BTC vs Coinbase USD @ 1318.71 KRW/USD [sampled 22:31:32Z],,scoring
+2026-12-07,3.9466,3.183,1,up,Upbit KRW-BTC vs Coinbase USD @ 1318.85 KRW/USD [sampled 22:30:53Z],,scoring
