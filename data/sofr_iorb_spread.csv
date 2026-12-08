@@ -169,3 +169,4 @@ date,raw_value,z_score,trembling,direction,source_note,obs_date,status
 2026-12-06,3,,0,,FRED SOFR 3.93 − IORB 3.9 (both 2026-12-03) [sampled 22:31:35Z] [stale: observation already recorded],2026-12-03,stale
 2026-12-07,3,,0,,FRED SOFR 3.93 − IORB 3.9 (both 2026-12-03) [sampled 22:30:55Z] [stale: observation already recorded],2026-12-03,stale
 2026-12-08,1,0.469,0,up,FRED SOFR 3.91 − IORB 3.9 (both 2026-12-04) [sampled 02:56:13Z],2026-12-04,scoring
+2026-12-09,1,0.469,0,up,FRED SOFR 3.91 − IORB 3.9 (both 2026-12-07) [sampled 22:31:45Z],2026-12-07,scoring

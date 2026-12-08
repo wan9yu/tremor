@@ -1772,3 +1772,4 @@ date,raw_value,z_score,trembling,direction,source_note,obs_date,status
 2026-12-06,5,1.407,0,up,"IODA 5 countries with ping-slash24 outages (24h to 2026-12-04 22:00Z) [Angola, Egypt, French Polynesia, Macedonia, Malaysia] [sampled 22:30:11Z]",2026-12-04,scoring
 2026-12-07,3,0.469,0,up,"IODA 3 countries with ping-slash24 outages (24h to 2026-12-05 22:00Z) [Egypt, French Polynesia, Macedonia] [sampled 22:30:05Z]",2026-12-05,scoring
 2026-12-08,3,0.469,0,up,"IODA 3 countries with ping-slash24 outages (24h to 2026-12-06 22:00Z) [Egypt, French Polynesia, Macedonia] [sampled 02:55:57Z]",2026-12-06,scoring
+2026-12-09,4,0.938,0,up,"IODA 4 countries with ping-slash24 outages (24h to 2026-12-07 22:00Z) [Egypt, French Polynesia, Macedonia, Venezuela] [sampled 22:31:27Z]",2026-12-07,scoring

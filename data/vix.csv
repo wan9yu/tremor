@@ -331,3 +331,4 @@ date,raw_value,z_score,trembling,direction,source_note,obs_date,status
 2026-12-06,18.46,,0,,FRED VIXCLS close 2026-12-03 [sampled 22:31:54Z] [stale: observation already recorded],2026-12-03,stale
 2026-12-07,18.46,,0,,FRED VIXCLS close 2026-12-03 [sampled 22:31:13Z] [stale: observation already recorded],2026-12-03,stale
 2026-12-08,21.67,2.434,0,up,FRED VIXCLS close 2026-12-04 [sampled 02:56:31Z],2026-12-04,scoring
+2026-12-09,23.26,3.118,1,up,FRED VIXCLS close 2026-12-07 [sampled 22:32:03Z],2026-12-07,scoring
