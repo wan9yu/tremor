@@ -35,6 +35,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
+        with:
+          ref: main
 
       # GitHub's schedule drops or delays runs by hours. The 20Z intraday run
       # is the scheduled tick closest to the 22:30Z daily target; ask the
@@ -56,7 +58,8 @@ jobs:
             echo "today's row is already published"
             exit 0
           fi
-          gh workflow run daily.yml --ref main || echo "dispatch failed"
+          gh workflow run daily.yml --ref main \
+            || echo "::warning::dispatch failed"
 
       - uses: actions/setup-python@v6
         with:

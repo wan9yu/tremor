@@ -53,10 +53,13 @@ class TestClassify(unittest.TestCase):
 class TestSummarize(unittest.TestCase):
     def test_counts_only_the_requested_tail(self):
         rows = [
-            {"status": "scoring", "source_note": ""},
-            {"status": "dark", "source_note": "no reading: sampled +5.3h"},
-            {"status": "dark", "source_note": "fetcher returned a nan"},
-            {"status": "closed", "source_note": "FX weekend"},
+            {"date": "2026-12-01", "status": "scoring", "source_note": ""},
+            {"date": "2026-12-02", "status": "dark",
+             "source_note": "no reading: sampled +5.3h"},
+            {"date": "2026-12-03", "status": "dark",
+             "source_note": "fetcher returned a nan"},
+            {"date": "2026-12-04", "status": "closed",
+             "source_note": "FX weekend"},
         ]
         self.assertEqual(
             report.summarize(rows, 2),
@@ -69,6 +72,16 @@ class TestSummarize(unittest.TestCase):
         self.assertEqual(
             report.summarize([], 7),
             {"on_time": 0, "late": 0, "source_dark": 0, "closed": 0})
+
+    def test_counts_by_calendar_window_not_row_count(self):
+        rows = [
+            {"date": "2026-12-01", "status": "dark",
+             "source_note": "no reading: sampled +5.3h"},
+            {"date": "2026-12-08", "status": "scoring", "source_note": ""},
+        ]
+        self.assertEqual(
+            report.summarize(rows, 7),
+            {"on_time": 1, "late": 0, "source_dark": 0, "closed": 0})
 
 
 class TestLateEntries(unittest.TestCase):
@@ -83,6 +96,12 @@ class TestLateEntries(unittest.TestCase):
         self.assertEqual(
             report.late_entries(rows, 7),
             [("2026-12-01", "+5.3"), ("2026-12-02", "-0.6")])
+
+
+class TestSharedVocabulary(unittest.TestCase):
+    def test_the_lines_are_the_gap_monitor_lines(self):
+        from tools import gap_notice
+        self.assertIs(report.LINES, gap_notice.SNAPSHOT_LINES)
 
 
 class TestRender(unittest.TestCase):

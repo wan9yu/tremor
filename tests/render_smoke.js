@@ -334,6 +334,22 @@ function buildGuardDarkFixtureData() {
   const summary = [{ date: RUNTIME_TODAY, trembling_count: "0", dark_count: "1", blind_count: "0" }];
   return { summary, dates: [RUNTIME_TODAY], lines, annotations: [], annoMap: new Map(), stuck: [] };
 }
+// Mixed case: two source-failure darks, one guard-refusal dark, one normal.
+// The banner must count the source failures against the lines that could
+// answer (3), not against all four, and the guard line is LATE SAMPLE.
+function buildMixedDarkFixtureData() {
+  const lines = {
+    flights: [fixtureRow({ date: RUNTIME_TODAY, status: "dark",
+      source_note: "fixture: dark (ADS-B feed down)" })],
+    credit_spread: [fixtureRow({ date: RUNTIME_TODAY, status: "dark",
+      source_note: "fixture: dark (FRED feed down)" })],
+    cnh_cny: [fixtureRow({ date: RUNTIME_TODAY, status: "dark",
+      source_note: "no reading: sampled +5.3h from the 22:30Z target" })],
+    fed_srf_takeup: [fixtureRow({ date: RUNTIME_TODAY, raw_value: "0", z_score: "0.1", status: "scoring" })],
+  };
+  const summary = [{ date: RUNTIME_TODAY, trembling_count: "0", dark_count: "3", blind_count: "0" }];
+  return { summary, dates: [RUNTIME_TODAY], lines, annotations: [], annoMap: new Map(), stuck: [] };
+}
 function buildGapFixtureData() {
   const lines = {};
   for (const id of ["flights", "credit_spread", "cnh_cny", "fed_srf_takeup"]) {
@@ -893,6 +909,37 @@ function buildHeadlineFixtureData() {
         errors.push(`guarddark(${lang}): expected the denominator to stay 3, got ${el("count-of").textContent}`);
       }
     } catch (e) { errors.push(`guarddark render(${lang}): ${e.stack || e}`); }
+  }
+
+  // Mixed source-failure + guard-refusal state: the banner counts 2 of the 3
+  // lines that could answer, and the guard line still reads LATE SAMPLE.
+  const mixedDarkFixture = buildMixedDarkFixtureData();
+  for (const lang of ["en", "zh"]) {
+    global.document.cookie = "tremor_lang=" + lang;
+    setDATA(mixedDarkFixture);
+    appendedNodes = [];
+    try {
+      render();
+      sweepForBadValues("mixeddark-" + lang);
+      const Tl = T[lang];
+      const st = el("sysstatus");
+      const darkDomains = ["flights", "credit_spread"]
+        .map(id => LINES.find(l => l.id === id).domain[lang]).join(", ");
+      const expectH = Tl.manyDark(2, 3, darkDomains);
+      if (st.className !== "sysstatus alarm") {
+        errors.push(`mixeddark(${lang}): expected sysstatus alarm, got "${st.className}"`);
+      }
+      if (!st.innerHTML.includes(expectH)) {
+        errors.push(`mixeddark(${lang}): expected the manyDark(2,3) text "${expectH}" in the banner, got: ${st.innerHTML}`);
+      }
+      if (el("count-of").textContent !== "1") {
+        errors.push(`mixeddark(${lang}): expected the denominator to stay 1, got ${el("count-of").textContent}`);
+      }
+      const text = appendedNodes.map(n => (n._text || "") + (n._html || "")).join("\n");
+      if (!text.includes(Tl.lateSample)) {
+        errors.push(`mixeddark(${lang}): guard refusal is not shown as ${JSON.stringify(Tl.lateSample)}`);
+      }
+    } catch (e) { errors.push(`mixeddark render(${lang}): ${e.stack || e}`); }
   }
 
   // T29 (public-surface migration, item 4): the numbered two-probe framing is

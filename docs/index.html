@@ -745,6 +745,7 @@ function render(){
     return r&&r.date===last.date&&isGuardDark(r);
   }).map(L=>L.label[lang]):[];
   const sourceDarkCount=Math.max(darkCount-guardDarkNames.length,0);
+  const darkDenominator=Math.max(TIER1.length-guardDarkNames.length,0);
   // The denominator is how many instruments could ACTUALLY ANSWER today. A line
   // holding a reading it cannot judge is blind, not calm — conflating the two is
   // how a strait closing went unreported for fifteen days. The collector owns
@@ -946,7 +947,7 @@ function render(){
   const st=document.getElementById("sysstatus"); st.hidden=false;
   if(!last){ st.className="sysstatus alarm"; setMarkup(st,`<span class="h">${T[lang].noRecord}</span>`); }
   else if(gapDays>=2){ st.className="sysstatus alarm"; setMarkup(st,`<span class="h">${T[lang].disruption(last.date,gapDays)}</span>`); }
-  else if(sourceDarkCount*2>TIER1.length){ st.className="sysstatus alarm"; setMarkup(st,`<span class="h">${T[lang].manyDark(sourceDarkCount,TIER1.length,darkNames.join(", "))}</span>`); }
+  else if(sourceDarkCount*2>darkDenominator){ st.className="sysstatus alarm"; setMarkup(st,`<span class="h">${T[lang].manyDark(sourceDarkCount,darkDenominator,darkNames.join(", "))}</span>`); }
   else if(sourceDarkCount>=1){ st.className="sysstatus warn"; setMarkup(st,`<span class="h">${T[lang].warnH(sourceDarkCount)}</span> ${T[lang].warnB(darkNames.join(", "))}`); }
   else { st.className="sysstatus ok"; setMarkup(st,`<span class="h">${T[lang].statusOk}</span>`+(gapDays>=1?" "+T[lang].awaiting(last.date):"")); }
 

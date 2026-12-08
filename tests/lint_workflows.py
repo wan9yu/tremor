@@ -1085,6 +1085,8 @@ class TestIntradayDispatchesTheDailyRelay(unittest.TestCase):
         self._stub("date", "#!/bin/sh\nif [ \"$1\" = \"-u\" ]; then\n"
                     "  printf '%s' \"$STUB_HHMM\"\nelse\n"
                     "  printf '%s' \"$STUB_DATE\"\nfi\n")
+        if os.path.exists(self.log_path):
+            os.remove(self.log_path)
         self._stub("gh", "#!/bin/sh\necho \"$*\" >> \"$GH_LOG\"\n"
                    "if [ \"$GH_FAILS\" = \"1\" ]; then exit 1; fi\n"
                    "exit 0\n")
@@ -1114,6 +1116,12 @@ class TestIntradayDispatchesTheDailyRelay(unittest.TestCase):
     def test_intraday_can_dispatch(self):
         self.assertIn("actions: write", self._text())
 
+    def test_the_checkout_reads_main(self):
+        block = _uses_step_block(self._text(), "actions/checkout@v6")
+        if block is None:
+            self.fail("intraday.yml has no actions/checkout@v6 step")
+        self.assertRegex(block, r"(?m)^\s+ref:\s*main\s*$")
+
     def test_the_step_is_before_the_sampler_and_uses_the_shared_guard(self):
         steps = _named_step_blocks(self._text())
         self.assertIn(self.STEP, steps)
@@ -1137,6 +1145,13 @@ class TestIntradayDispatchesTheDailyRelay(unittest.TestCase):
         proc, log = self._run("2000", row_present=True)
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertEqual(log, [])
+
+    def test_the_window_edges_dispatch(self):
+        for hhmm in ("1900", "2215"):
+            with self.subTest(hhmm=hhmm):
+                proc, log = self._run(hhmm, row_present=False)
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                self.assertEqual(log, ["workflow run daily.yml --ref main"])
 
     def test_outside_the_window_it_does_nothing(self):
         for hhmm in ("1859", "2216"):

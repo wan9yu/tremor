@@ -14,13 +14,19 @@ import csv
 import os
 import re
 import sys
+from datetime import date, timedelta
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(ROOT, "data")
-LINES = ("flights", "cnh_cny")
-GUARD_PREFIX = "no reading: sampled "
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
+
+from tools.gap_notice import SNAPSHOT_LINES  # noqa: E402  (path set above)
+from tools.sample_guard_notice import GUARD_PREFIX  # noqa: E402  (path set above)
+
+LINES = SNAPSHOT_LINES
 WINDOWS = (7, 30)
-_OFFSET = re.compile(r"no reading: sampled ([+-]\d+\.\d)h")
+_OFFSET = re.compile(re.escape(GUARD_PREFIX) + r"([+-]\d+\.\d)h")
 
 
 def _rows(path):
@@ -29,6 +35,16 @@ def _rows(path):
             return list(csv.DictReader(handle))
     except OSError:
         return []
+
+
+def _tail(rows, days):
+    """Rows inside the ``days``-day window ending at the latest row's date."""
+    dated = [row for row in rows if row.get("date")]
+    if not dated:
+        return []
+    last = max(row["date"] for row in dated)
+    cutoff = (date.fromisoformat(last) - timedelta(days=days - 1)).isoformat()
+    return [row for row in dated if row["date"] >= cutoff]
 
 
 def classify(row):
@@ -45,17 +61,17 @@ def classify(row):
 
 
 def summarize(rows, days):
-    """Count each class over the last ``days`` rows."""
+    """Count each class over the ``days``-day window."""
     counts = {"on_time": 0, "late": 0, "source_dark": 0, "closed": 0}
-    for row in rows[-days:]:
+    for row in _tail(rows, days):
         counts[classify(row)] += 1
     return counts
 
 
 def late_entries(rows, days):
-    """``(date, offset)`` for each guard refusal in the last ``days`` rows."""
+    """``(date, offset)`` for each guard refusal in the ``days``-day window."""
     found = []
-    for row in rows[-days:]:
+    for row in _tail(rows, days):
         if classify(row) != "late":
             continue
         match = _OFFSET.search(row.get("source_note") or "")
