@@ -320,6 +320,20 @@ function buildOneDarkFixtureData() {
   const summary = [{ date: RUNTIME_TODAY, trembling_count: "0", dark_count: "1", blind_count: "0" }];
   return { summary, dates: [RUNTIME_TODAY], lines, annotations: [], annoMap: new Map(), stuck: [] };
 }
+// A guard refusal is a LATE SAMPLE, not "no reading": the row exists and the
+// note states the offset. It must not raise the dark count/banner, but the
+// line card must still show the note (and the CSV keeps it).
+function buildGuardDarkFixtureData() {
+  const lines = {
+    flights: [fixtureRow({ date: RUNTIME_TODAY, status: "dark",
+      source_note: "no reading: sampled +5.3h from the 22:30Z target (CI delayed) :: ADS-B regions [sampled 03:46:00Z]" })],
+    credit_spread: [fixtureRow({ date: RUNTIME_TODAY, raw_value: "3.0", z_score: "0.2", direction: "up" })],
+    cnh_cny: [fixtureRow({ date: RUNTIME_TODAY, raw_value: "10", z_score: "0.1", direction: "up" })],
+    fed_srf_takeup: [fixtureRow({ date: RUNTIME_TODAY, raw_value: "0", z_score: "0.1", direction: "up" })],
+  };
+  const summary = [{ date: RUNTIME_TODAY, trembling_count: "0", dark_count: "1", blind_count: "0" }];
+  return { summary, dates: [RUNTIME_TODAY], lines, annotations: [], annoMap: new Map(), stuck: [] };
+}
 function buildGapFixtureData() {
   const lines = {};
   for (const id of ["flights", "credit_spread", "cnh_cny", "fed_srf_takeup"]) {
@@ -847,6 +861,38 @@ function buildHeadlineFixtureData() {
           + `sysstatus banner, got: ${st.innerHTML}`);
       }
     } catch (e) { errors.push(`darkalarm render(${lang}): ${e.stack || e}`); }
+  }
+
+  // T30: a guard-refusal dark is a late sample, not a silent instrument. It
+  // must not surface as a dark note/banner, while its CSV note stays in the
+  // line card for review. A source-failure dark stays visible (T24 above).
+  const guardDarkFixture = buildGuardDarkFixtureData();
+  for (const lang of ["en", "zh"]) {
+    global.document.cookie = "tremor_lang=" + lang;
+    setDATA(guardDarkFixture);
+    appendedNodes = [];
+    try {
+      render();
+      sweepForBadValues("guarddark-" + lang);
+      const Tl = T[lang];
+      const st = el("sysstatus");
+      if (st.className !== "sysstatus ok") {
+        errors.push(`guarddark(${lang}): expected sysstatus ok, got "${st.className}"`);
+      }
+      if (plainText(el("count-label").innerHTML).includes(Tl.darkNote(1))) {
+        errors.push(`guarddark(${lang}): guard refusal still renders the dark note`);
+      }
+      const text = appendedNodes.map(n => (n._text || "") + (n._html || "")).join("\n");
+      if (!text.includes(Tl.lateSample)) {
+        errors.push(`guarddark(${lang}): the line card does not show ${JSON.stringify(Tl.lateSample)}`);
+      }
+      if (text.includes(Tl.nodata)) {
+        errors.push(`guarddark(${lang}): guard refusal still renders ${JSON.stringify(Tl.nodata)}`);
+      }
+      if (el("count-of").textContent !== "3") {
+        errors.push(`guarddark(${lang}): expected the denominator to stay 3, got ${el("count-of").textContent}`);
+      }
+    } catch (e) { errors.push(`guarddark render(${lang}): ${e.stack || e}`); }
   }
 
   // T29 (public-surface migration, item 4): the numbered two-probe framing is

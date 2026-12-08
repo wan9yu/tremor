@@ -24,6 +24,7 @@ on:
 
 permissions:
   contents: write
+  actions: write           # dispatch daily.yml when this 20Z run is near target
 
 concurrency:
   group: tremor-intraday      # its own group; must not queue behind the daily job
@@ -34,6 +35,28 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
+
+      # GitHub's schedule drops or delays runs by hours. The 20Z intraday run
+      # is the scheduled tick closest to the 22:30Z daily target; ask the
+      # daily workflow for one attempt while the target is still ahead. The
+      # daily Decide/sleep/row guard/recheck do the rest, and a dispatch
+      # failure must not cost the side-sample.
+      - name: Ask the daily relay for a near-target attempt
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          now="$(date -u +%H%M)"
+          if [ "$now" -lt 1900 ] || [ "$now" -gt 2215 ]; then
+            echo "outside the dispatch window"
+            exit 0
+          fi
+          if grep -q "^$(TZ=Asia/Shanghai date +%F)," data/summary.csv; then
+            echo "today's row is already published"
+            exit 0
+          fi
+          gh workflow run daily.yml --ref main || echo "dispatch failed"
 
       - uses: actions/setup-python@v6
         with:

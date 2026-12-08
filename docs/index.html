@@ -66,6 +66,7 @@
   .inst .now{font-size:20px;font-weight:600;margin:6px 0 1px}
   .inst .now .u{font-size:12px;color:var(--muted);font-weight:400}
   .inst .nodata{color:var(--reading-mark);font-size:15px;font-weight:600}
+  .inst .latesample{color:var(--muted);font-size:15px;font-weight:600}
   .inst .sub{color:var(--muted);font-size:11px}
   .inst .more{color:#6f7686;font-size:10px;margin-top:6px}
   .pill{display:inline-block;font-size:10px;padding:1px 7px;border-radius:999px;
@@ -428,7 +429,7 @@ const T = {
     watchTitle:"Other daily records",
     watchDays:n=>n+(n===1?" recorded day":" recorded days"),
     disruption:(d,g)=>"No successful collection has been recorded since "+d+" ("+g+" days). This page may not include newer data.",
-    nodata:"NO READING", more:"Open reading details ›",
+    nodata:"NO READING", lateSample:"LATE SAMPLE", more:"Open reading details ›",
     unusualPill:"Unusual", calibrating:"calibrating",
     annoTitle:"Dated notes in the record",
     annoBody:"Notes are shown with their recorded dates and wording. They are attached text, not output from the scoring rule.",
@@ -486,7 +487,7 @@ const T = {
     watchTitle:"其他每日记录",
     watchDays:n=>"已有 "+n+" 天记录",
     disruption:(d,g)=>"自 "+d+" 起已有 "+g+" 天没有成功采集记录。本页可能尚未包含较新的数据。",
-    nodata:"无读数", more:"查看读数详情 ›",
+    nodata:"无读数", lateSample:"迟到采样", more:"查看读数详情 ›",
     unusualPill:"偏离近期记录", calibrating:"校准中",
     annoTitle:"记录中的日期注记",
     annoBody:"注记按记录中的日期与原文展示。它们是附上的文字，不由计分规则生成。",
@@ -630,6 +631,13 @@ const GAP_STATUSES=["dark"];
 // a row is a real gap worth breaking the calm look for.
 const GAP_RUN_LOUD=2;
 const isBlind=r=>BLIND.includes(r.status);
+// A sample-hour guard refusal is a LATE SAMPLE, not a silent instrument: the
+// row exists, the source answered, and source_note carries the offset. It is
+// kept in the CSV and the line card for review, but it must not raise the
+// "no reading" dark count/banner that means a source failure or missing row.
+const GUARD_PREFIX="no reading: sampled ";
+const isGuardDark=r=>!!r&&r.status==="dark"
+  &&String(r.source_note||"").trimStart().startsWith(GUARD_PREFIX);
 // How many of `rows`' most recent entries, counting back from the last one,
 // carry a GAP_STATUSES status without interruption — e.g. dark, dark, dark,
 // scoring, dark returns 3, not 4: only the RUN ending at today counts, a
@@ -730,6 +738,13 @@ function render(){
   const last=summary[summary.length-1];
   const gapDays=last?Math.floor((nowChinaMidnight()-utcMidnight(last.date))/86400000):null;
   const darkCount=last?(parseInt(last.dark_count||"0",10)||0):0;
+  // A guard refusal is a late sample; the CSV keeps it, the dashboard does not
+  // count it as "no reading". Source failures and missing rows stay visible.
+  const guardDarkNames=last?TIER1.filter(L=>{
+    const rows=lines[L.id]||[]; const r=rows[rows.length-1];
+    return r&&r.date===last.date&&isGuardDark(r);
+  }).map(L=>L.label[lang]):[];
+  const sourceDarkCount=Math.max(darkCount-guardDarkNames.length,0);
   // The denominator is how many instruments could ACTUALLY ANSWER today. A line
   // holding a reading it cannot judge is blind, not calm — conflating the two is
   // how a strait closing went unreported for fifteen days. The collector owns
@@ -798,7 +813,7 @@ function render(){
     setMarkup(document.getElementById("count-label"),
       countTail + (firing.length>1?`<span class="pairnote">${T[lang].whichLines(firing)}</span>`:"")
            + adjBits.map(b=>`<span class="calibnote">${b}</span>`).join("")
-           + (darkCount?`<span class="darknote">${T[lang].darkNote(darkCount)}</span>`:"")
+           + (sourceDarkCount?`<span class="darknote">${T[lang].darkNote(sourceDarkCount)}</span>`:"")
            + (blindCount?`<span class="darknote">${T[lang].blindNote(blindCount)}</span>`:"")
            + (closedCount?`<span class="calibnote">${T[lang].closedNote(closedNames.join(", "))}</span>`:"")
            + (calibN?`<span class="calibnote">${T[lang].calibNote(calibN,TIER1.length)}</span>`:""));
@@ -873,7 +888,7 @@ function render(){
     const hasToday=todayRow&&todayRow.raw_value!=="";
     const lastGood=[...rows].reverse().find(r=>r.raw_value!=="");
     const isClosed=!hasToday&&todayRow&&todayRow.status==="closed";
-    const isDark=!hasToday&&!isClosed; if(isDark) darkNames.push(L.domain[lang]);
+    const isDark=!hasToday&&!isClosed&&!isGuardDark(todayRow); if(isDark) darkNames.push(L.domain[lang]);
     const calibrating=uniqueObs(rows)<CALIBRATING_OBS;
 
     const chip=document.createElement("div");
@@ -892,9 +907,13 @@ function render(){
       nowHtml=`${fmt(todayRow.raw_value)} <span class="u">${L.unit[lang]}</span>`+pill;
       subHtml=`${L.label[lang]} · ${T[lang].directionLabel(L.declared_dir==="down"?T[lang].dirDown:T[lang].dirUp)}`;
     } else {
-      nowHtml=isClosed
-        ? `<span style="color:var(--muted)">${T[lang].statusLabel.closed}</span>`
-        : `<span class="nodata">${T[lang].nodata}</span>`;
+      if(isClosed){
+        nowHtml=`<span style="color:var(--muted)">${T[lang].statusLabel.closed}</span>`;
+      } else if(isGuardDark(todayRow)){
+        nowHtml=`<span class="latesample">${T[lang].lateSample}</span>`;
+      } else {
+        nowHtml=`<span class="nodata">${T[lang].nodata}</span>`;
+      }
       const reason=todayRow?esc(todayRow.source_note):T[lang].noCollect;
       subHtml=`${reason}${lastGood?T[lang].last(fmt(lastGood.raw_value),L.unit[lang],lastGood.date):""}`;
     }
@@ -927,8 +946,8 @@ function render(){
   const st=document.getElementById("sysstatus"); st.hidden=false;
   if(!last){ st.className="sysstatus alarm"; setMarkup(st,`<span class="h">${T[lang].noRecord}</span>`); }
   else if(gapDays>=2){ st.className="sysstatus alarm"; setMarkup(st,`<span class="h">${T[lang].disruption(last.date,gapDays)}</span>`); }
-  else if(darkCount*2>TIER1.length){ st.className="sysstatus alarm"; setMarkup(st,`<span class="h">${T[lang].manyDark(darkCount,TIER1.length,darkNames.join(", "))}</span>`); }
-  else if(darkCount>=1){ st.className="sysstatus warn"; setMarkup(st,`<span class="h">${T[lang].warnH(darkCount)}</span> ${T[lang].warnB(darkNames.join(", "))}`); }
+  else if(sourceDarkCount*2>TIER1.length){ st.className="sysstatus alarm"; setMarkup(st,`<span class="h">${T[lang].manyDark(sourceDarkCount,TIER1.length,darkNames.join(", "))}</span>`); }
+  else if(sourceDarkCount>=1){ st.className="sysstatus warn"; setMarkup(st,`<span class="h">${T[lang].warnH(sourceDarkCount)}</span> ${T[lang].warnB(darkNames.join(", "))}`); }
   else { st.className="sysstatus ok"; setMarkup(st,`<span class="h">${T[lang].statusOk}</span>`+(gapDays>=1?" "+T[lang].awaiting(last.date):"")); }
 
   // Dashed ±3 trembling-threshold guides — visual reference only, kept out of

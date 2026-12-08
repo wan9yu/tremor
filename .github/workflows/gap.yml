@@ -71,3 +71,11 @@ jobs:
           $findings
           EOF
           exit 0
+
+      # The CSV is the durable log; this summary makes the last 7/30 days
+      # readable without opening it. It runs even when the scan fails, and it
+      # writes no data.
+      - name: Record the sample-hour report
+        if: always()
+        continue-on-error: true
+        run: python3 tools/on_time_report.py >> "$GITHUB_STEP_SUMMARY"

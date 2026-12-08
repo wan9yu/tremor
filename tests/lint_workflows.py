@@ -170,7 +170,8 @@ def _named_step_blocks(text):
                 continue
             line_indent = len(line) - len(line.lstrip())
             if line_indent < indent or (line_indent == indent
-                                        and line.lstrip().startswith("- ")):
+                                        and (line.lstrip().startswith("- ")
+                                             or line.lstrip().startswith("#"))):
                 end = j
                 break
         steps[name] = "\n".join(lines[i:end])
@@ -989,6 +990,15 @@ class TestGapNoticeWorkflow(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertNotIn(command, text)
 
+    def test_it_records_the_sample_hour_report(self):
+        steps = _named_step_blocks(self._text())
+        self.assertIn("Record the sample-hour report", steps)
+        block = steps["Record the sample-hour report"]
+        self.assertIn("python3 tools/on_time_report.py", block)
+        self.assertIn("$GITHUB_STEP_SUMMARY", block)
+        self.assertIn("if: always()", block)
+        self.assertIn("continue-on-error: true", block)
+
     def test_a_clean_week_files_nothing(self):
         proc, log = self._run("")
         self.assertEqual(proc.returncode, 0, proc.stderr)
@@ -1036,6 +1046,110 @@ class TestGapNoticeWorkflow(unittest.TestCase):
                       "failed gh call can still fail the step")
         self.assertNotRegex(block, r"\|\s*while\s+read",
                             "a pipe would run the issue loop in a subshell")
+
+
+class TestIntradayDispatchesTheDailyRelay(unittest.TestCase):
+    """The 20Z intraday tick asks the daily relay for a near-target attempt.
+
+    GitHub's schedule drops or delays runs by hours; the 20Z intraday run is
+    the scheduled tick closest to 22:30Z. The dispatch only fires in a
+    19:00–22:15Z window when today's row is absent, and a dispatch failure
+    must not fail the side-sample."""
+
+    PATH = _path("intraday.yml")
+    STEP = "Ask the daily relay for a near-target attempt"
+    ROW_DATE = "2026-12-08"
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.tmp = self._tmp.name
+        self.bin = os.path.join(self.tmp, "bin")
+        os.makedirs(self.bin)
+        self.log_path = os.path.join(self.tmp, "gh.log")
+        os.makedirs(os.path.join(self.tmp, "data"))
+
+    def _text(self):
+        return support.read_text(self.PATH)
+
+    def _stub(self, name, body):
+        path = os.path.join(self.bin, name)
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(body)
+        os.chmod(path, 0o700)
+
+    def _run(self, hhmm, row_present, gh_fails=False):
+        script = _named_step_shell(self._text(), self.STEP)
+        if script is None:
+            self.fail(f"intraday.yml has no `{self.STEP}` run block")
+        self._stub("date", "#!/bin/sh\nif [ \"$1\" = \"-u\" ]; then\n"
+                    "  printf '%s' \"$STUB_HHMM\"\nelse\n"
+                    "  printf '%s' \"$STUB_DATE\"\nfi\n")
+        self._stub("gh", "#!/bin/sh\necho \"$*\" >> \"$GH_LOG\"\n"
+                   "if [ \"$GH_FAILS\" = \"1\" ]; then exit 1; fi\n"
+                   "exit 0\n")
+        summary = os.path.join(self.tmp, "data", "summary.csv")
+        with open(summary, "w", encoding="utf-8") as handle:
+            handle.write("date,trembling_count\n")
+            if row_present:
+                handle.write(f"{self.ROW_DATE},0\n")
+        env = dict(os.environ)
+        env.update({
+            "PATH": self.bin + os.pathsep + env.get("PATH", ""),
+            "STUB_HHMM": hhmm,
+            "STUB_DATE": self.ROW_DATE,
+            "GH_LOG": self.log_path,
+            "GH_FAILS": "1" if gh_fails else "",
+            "GH_TOKEN": "unused",
+            "GH_REPO": "owner/repo",
+        })
+        proc = subprocess.run(["bash", "-e", "-c", script], cwd=self.tmp,
+                              env=env, capture_output=True, text=True)
+        log = []
+        if os.path.exists(self.log_path):
+            with open(self.log_path, encoding="utf-8") as handle:
+                log = handle.read().splitlines()
+        return proc, log
+
+    def test_intraday_can_dispatch(self):
+        self.assertIn("actions: write", self._text())
+
+    def test_the_step_is_before_the_sampler_and_uses_the_shared_guard(self):
+        steps = _named_step_blocks(self._text())
+        self.assertIn(self.STEP, steps)
+        names = list(steps)
+        self.assertLess(names.index(self.STEP),
+                        names.index("Sample the snapshot lines"))
+        block = steps[self.STEP]
+        for needle in ("continue-on-error: true", "GH_TOKEN:",
+                       "gh workflow run daily.yml --ref main",
+                       "date -u +%H%M", "TZ=Asia/Shanghai date +%F",
+                       "data/summary.csv"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, block)
+
+    def test_inside_the_window_it_dispatches_when_the_row_is_absent(self):
+        proc, log = self._run("2000", row_present=False)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(log, ["workflow run daily.yml --ref main"])
+
+    def test_inside_the_window_it_skips_a_published_row(self):
+        proc, log = self._run("2000", row_present=True)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(log, [])
+
+    def test_outside_the_window_it_does_nothing(self):
+        for hhmm in ("1859", "2216"):
+            with self.subTest(hhmm=hhmm):
+                proc, log = self._run(hhmm, row_present=False)
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                self.assertEqual(log, [])
+
+    def test_a_dispatch_failure_does_not_fail_the_step(self):
+        proc, log = self._run("2000", row_present=False, gh_fails=True)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(log, ["workflow run daily.yml --ref main"])
+        self.assertIn("dispatch failed", proc.stdout)
 
 
 if __name__ == "__main__":
