@@ -154,3 +154,4 @@ date,raw_value,z_score,trembling,direction,source_note,obs_date,status
 2026-12-09,12.642,,0,,"GDELT full-day conflict share, 104187 events across 96 files (2026-12-07) [sampled 22:32:03Z] [stale: observation already recorded]",2026-12-07,stale
 2026-12-10,13.256,0.782,0,up,"GDELT full-day conflict share, 113552 events across 96 files (2026-12-09) [sampled 06:47:46Z]",2026-12-09,scoring
 2026-12-11,13.256,,0,,"GDELT full-day conflict share, 113552 events across 96 files (2026-12-09) [sampled 23:59:56Z] [stale: observation already recorded]",2026-12-09,stale
+2026-12-12,12.729,0.095,0,up,"GDELT full-day conflict share, 115926 events across 96 files (2026-12-10) [sampled 22:32:57Z]",2026-12-10,scoring

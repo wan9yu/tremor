@@ -929,3 +929,4 @@ date,raw_value,z_score,trembling,direction,source_note,obs_date,status
 2026-12-09,1.91,2.781,0,up,FRED BAMLEMCBPIOAS OAS 2026-12-07 [sampled 22:31:50Z],2026-12-07,scoring
 2026-12-10,1.9,2.316,0,up,FRED BAMLEMCBPIOAS OAS 2026-12-08 [sampled 06:47:34Z],2026-12-08,scoring
 2026-12-11,1.91,2.257,0,up,FRED BAMLEMCBPIOAS OAS 2026-12-09 [sampled 23:59:35Z],2026-12-09,scoring
+2026-12-12,1.94,2.345,0,up,FRED BAMLEMCBPIOAS OAS 2026-12-10 [sampled 22:32:36Z],2026-12-10,scoring
