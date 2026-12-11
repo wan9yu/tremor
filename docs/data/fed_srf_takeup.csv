@@ -1374,3 +1374,4 @@ date,raw_value,z_score,trembling,direction,source_note,obs_date,status
 2026-12-08,8,0.001,0,up,NY Fed SRF total accepted 8.0$m across 2 repo op(s) on 2026-12-07 [sampled 02:55:56Z],2026-12-07,scoring
 2026-12-09,8,,0,,NY Fed SRF total accepted 8.0$m across 2 repo op(s) on 2026-12-07 [sampled 22:31:27Z] [stale: observation already recorded],2026-12-07,stale
 2026-12-10,9,0.001,0,up,NY Fed SRF total accepted 9.0$m across 2 repo op(s) on 2026-12-09 [sampled 06:47:10Z],2026-12-09,scoring
+2026-12-11,9,,0,,NY Fed SRF total accepted 9.0$m across 2 repo op(s) on 2026-12-09 [sampled 23:58:58Z] [stale: observation already recorded],2026-12-09,stale
