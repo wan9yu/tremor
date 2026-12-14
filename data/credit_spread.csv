@@ -932,3 +932,4 @@ date,raw_value,z_score,trembling,direction,source_note,obs_date,status
 2026-12-12,3.76,2.599,0,up,FRED BAMLH0A0HYM2 OAS 2026-12-10 [sampled 22:30:06Z],2026-12-10,scoring
 2026-12-13,3.76,,0,,FRED BAMLH0A0HYM2 OAS 2026-12-10 [sampled 22:30:14Z] [stale: observation already recorded],2026-12-10,stale
 2026-12-14,3.76,,0,,FRED BAMLH0A0HYM2 OAS 2026-12-10 [sampled 00:45:50Z] [stale: observation already recorded],2026-12-10,stale
+2026-12-15,3.8,2.508,0,up,FRED BAMLH0A0HYM2 OAS 2026-12-11 [sampled 22:30:32Z],2026-12-11,scoring

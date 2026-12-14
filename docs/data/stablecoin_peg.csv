@@ -2247,3 +2247,4 @@ date,raw_value,z_score,trembling,direction,source_note,obs_date,status
 2026-12-12,8.8,0.352,0,up,"Bitstamp settled close: USDC 0.9998 (2.3bp), USDT 0.9991 (8.8bp) -> worst USDT 8.8bp from $1 [sampled 22:32:56Z]",2026-12-10,scoring
 2026-12-13,7.6,0.304,0,up,"Bitstamp settled close: USDC 0.9998 (1.8bp), USDT 0.9992 (7.6bp) -> worst USDT 7.6bp from $1 [sampled 22:38:39Z]",2026-12-11,scoring
 2026-12-14,7.1,0.284,0,up,"Bitstamp settled close: USDC 0.9999 (1.2bp), USDT 0.9993 (7.1bp) -> worst USDT 7.1bp from $1 [sampled 01:09:58Z]",2026-12-13,scoring
+2026-12-15,7.1,,0,,"Bitstamp settled close: USDC 0.9999 (1.2bp), USDT 0.9993 (7.1bp) -> worst USDT 7.1bp from $1 [sampled 22:34:21Z] [stale: observation already recorded]",2026-12-13,stale
