@@ -1767,3 +1767,4 @@ date,raw_value,z_score,trembling,direction,source_note,obs_date,status
 2026-12-11,0.3047,,0,,"IODA bgp worst-of route visibility 0.3047 of normal, driven by PY (daily-min ÷ 28d median), across 153/153 countries (settled UTC day 2026-12-09) [sampled 23:59:01Z] [stale: observation already recorded]",2026-12-09,stale
 2026-12-12,0.7777,-1.112,0,down,"IODA bgp worst-of route visibility 0.7777 of normal, driven by UG (daily-min ÷ 28d median), across 153/153 countries (settled UTC day 2026-12-10) [sampled 22:30:22Z]",2026-12-10,scoring
 2026-12-13,0.7774,-1.113,0,down,"IODA bgp worst-of route visibility 0.7774 of normal, driven by UG (daily-min ÷ 28d median), across 153/153 countries (settled UTC day 2026-12-11) [sampled 22:30:25Z]",2026-12-11,scoring
+2026-12-14,,,0,,no reading: only 127/153 watch-list countries answered IODA bgp (83% < 90%); a thin day would understate the worst-of withdrawal [sampled 00:46:33Z],,dark

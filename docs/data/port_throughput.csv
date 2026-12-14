@@ -343,3 +343,4 @@ date,raw_value,z_score,trembling,direction,source_note,obs_date,status
 2026-12-11,4599,-1.241,0,down,IMF PortWatch global port calls 2026-12-01 [sampled 23:59:45Z],2026-12-01,scoring
 2026-12-12,4783,0.031,0,up,IMF PortWatch global port calls 2026-12-02 [sampled 22:32:46Z],2026-12-02,scoring
 2026-12-13,4839,0.000,0,flat,IMF PortWatch global port calls 2026-12-03 [sampled 22:38:27Z],2026-12-03,scoring
+2026-12-14,4680,0.013,0,up,IMF PortWatch global port calls 2026-12-04 [sampled 01:09:48Z],2026-12-04,scoring
