@@ -754,6 +754,20 @@ class TestDailyRelayWiringIsBound(unittest.TestCase):
                       "an exit attempt installs nothing, so it has no failure "
                       "worth an alarm")
 
+    def test_it_shows_upcoming_pending_reviews(self):
+        steps = self._steps()
+        name = "Show upcoming pending reviews"
+        self.assertIn(name, steps)
+        block = steps[name]
+        self.assertIn("python tools/pending.py --upcoming", block)
+        self.assertIn("$GITHUB_STEP_SUMMARY", block)
+        self.assertIn("always()", block)
+        self.assertIn("continue-on-error: true", block)
+        names = list(steps)
+        self.assertLess(names.index("Audit the committed record"),
+                        names.index(name),
+                        "the summary follows the committed-record audit")
+
 
 class TestDailyStepOrderIsGateCommitAudit(unittest.TestCase):
     """daily.yml must run the pre-collect gate, THEN commit the day, THEN

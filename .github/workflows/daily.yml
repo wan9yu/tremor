@@ -241,6 +241,16 @@ jobs:
         if: steps.window.outputs.decision != 'exit' && env.ROW_EXISTS != '1'
         run: python -m unittest discover tests -p "audit_*.py"
 
+      # Informational: the next promises due, in the run summary. Never a
+      # hard gate; it runs even when the audit above fails so the table
+      # survives the red run.
+      - name: Show upcoming pending reviews
+        if: >-
+          always() && steps.window.outputs.decision != 'exit'
+          && env.ROW_EXISTS != '1'
+        continue-on-error: true
+        run: python tools/pending.py --upcoming >> "$GITHUB_STEP_SUMMARY"
+
       # Presentation, so it audits AFTER the commit for the same reason: a
       # broken dashboard is worth an alarm, never worth a lost day of data.
       - name: Audit that the dashboard renders
