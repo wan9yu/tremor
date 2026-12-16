@@ -190,6 +190,7 @@ jobs:
           git config user.name "tremor-bot"
           git config user.email "actions@users.noreply.github.com"
           tools/ci_push.sh "data: $ROW_DATE" data/ docs/data/
+          echo "ROW_COMMITTED=1" >> "$GITHUB_ENV"
 
       # Everything second-order comes after the data is safely pushed: the
       # level layer is DERIVED (recomputed in full from the component record)
@@ -239,6 +240,16 @@ jobs:
       - name: Audit the committed record
         if: steps.window.outputs.decision != 'exit' && env.ROW_EXISTS != '1'
         run: python -m unittest discover tests -p "audit_*.py"
+
+      # Informational: the next promises due, in the run summary. Never a
+      # hard gate; it runs even when the audit above fails so the table
+      # survives the red run.
+      - name: Show upcoming pending reviews
+        if: >-
+          always() && steps.window.outputs.decision != 'exit'
+          && env.ROW_EXISTS != '1'
+        continue-on-error: true
+        run: python tools/pending.py --upcoming >> "$GITHUB_STEP_SUMMARY"
 
       # Presentation, so it audits AFTER the commit for the same reason: a
       # broken dashboard is worth an alarm, never worth a lost day of data.
@@ -296,7 +307,11 @@ jobs:
         run: |
           run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
           run_url="$run_url/actions/runs/$GITHUB_RUN_ID"
-          TITLE="tremor: the daily collection is failing"
+          if [ "$ROW_COMMITTED" = "1" ]; then
+            TITLE="tremor: post-commit check is failing"
+          else
+            TITLE="tremor: the daily collection is failing"
+          fi
           NUM=$(gh issue list --state open --search "$TITLE in:title" \
                 --json number --jq '.[0].number // empty')
           BODY="Run failed on $(date -u +%F) — $run_url

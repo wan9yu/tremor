@@ -41,10 +41,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           findings="$(python3 tools/gap_notice.py)"
-          if [ -z "$findings" ]; then
-            echo "no gap in the previous seven China days"
-            exit 0
-          fi
+          if [ -n "$findings" ]; then
           echo "$findings"
           run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
           run_url="$run_url/actions/runs/$GITHUB_RUN_ID"
@@ -60,15 +57,49 @@ jobs:
           keeps one open issue per date, so later runs append here. The reason
           above is this run's finding.
           ${run_url}"
-            NUM=$(gh issue list --state open --search "$TITLE in:title" \
-                  --json number --jq '.[0].number // empty') || exit 1
+            found="$(gh issue list --state all --search "$TITLE in:title" \
+                  --json number,state \
+                  --jq '.[0] | select(.) | "\(.number) \(.state)"')" \
+              || exit 1
+            NUM="${found%% *}"
+            STATE="${found##* }"
             if [ -n "$NUM" ]; then
-              gh issue comment "$NUM" --body "$BODY" || exit 1
+              case "$STATE" in
+                OPEN|open) gh issue comment "$NUM" --body "$BODY" || exit 1 ;;
+                *) ;;
+              esac
             else
               gh issue create --title "$TITLE" --body "$BODY" || exit 1
             fi
           done <<EOF
           $findings
+          EOF
+          else
+          echo "no gap in the previous seven China days"
+          fi
+
+          status="$(python3 tools/gap_notice.py --all)"
+          active="$(gh issue list --state open \
+                --search "tremor: daily row in:title" \
+                --json number,title \
+                --jq '.[] | "\(.number)\t\(.title)"')" \
+            || exit 1
+          while IFS="$(printf '\t')" read -r num title; do
+            [ -n "$num" ] || continue
+            case "$title" in
+              "tremor: daily row "[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9])
+                day="${title##* }" ;;
+              *) continue ;;
+            esac
+            reason="$(printf '%s\n' "$status" \
+                  | awk -v d="$day" '$1 == d {print $2; exit}')"
+            if [ -z "$reason" ] || [ "$reason" = "clean" ]; then
+              gh issue close "$num" \
+                --comment "Outside the window or clean now; closing." \
+                || echo "::warning::could not close issue $num"
+            fi
+          done <<EOF
+          $active
           EOF
           exit 0
 

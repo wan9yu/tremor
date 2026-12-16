@@ -54,6 +54,7 @@ import json
 import os
 import re
 import sys
+from datetime import date
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -339,6 +340,79 @@ def _status_text(item):
             f"{item['current']} / {item['threshold']}")
 
 
+def _remaining(item):
+    """``(remaining, text)`` for one evaluated item; manual returns None."""
+    if item["kind"] == "manual":
+        return None, "manual"
+    if item["kind"] == "date":
+        try:
+            days = (date.fromisoformat(item["threshold"])
+                    - date.fromisoformat(item["current"])).days
+        except (TypeError, ValueError):
+            return None, "date"
+        return days, f"{days} day" + ("" if days == 1 else "s")
+    try:
+        remaining = item["threshold"] - item["current"]
+    except TypeError:
+        return None, "unparsed"
+    unit = "round" if item["kind"] == "round" else "reading"
+    return remaining, f"{remaining:g} {unit}" + ("" if remaining == 1 else "s")
+
+
+def upcoming(items, soon=3, date_soon=7):
+    """Items with their remaining distance, nearest first; manual last.
+
+    ``soon`` is the remaining count for data predicates and ``date_soon`` the
+    remaining days for date predicates. A non-positive remaining is overdue
+    (``--check`` is the hard gate; this only reports).
+    """
+    rows = []
+    for item in items:
+        remaining, text = _remaining(item)
+        if remaining is None:
+            due = False
+        elif item["kind"] == "date":
+            due = remaining <= date_soon
+        else:
+            due = remaining <= soon
+        rows.append((item, remaining, text, due))
+    rows.sort(key=lambda row: (row[1] is None,
+                               row[1] if row[1] is not None else 0))
+    return rows
+
+
+def render_upcoming(items, soon=3, date_soon=7):
+    """Markdown table for the daily job summary; pure over ``items``."""
+    lines = [
+        "### Upcoming pending reviews",
+        "",
+        "| item | owner | current / threshold | remaining | due |",
+        "|---|---:|---:|---:|:--:|",
+    ]
+    for item, remaining, text, due in upcoming(items, soon, date_soon):
+        if item["kind"] == "manual":
+            current, due_text = "—", ""
+        else:
+            if item["current"] is None or item["threshold"] is None:
+                current = "—"
+            elif item["kind"] == "date":
+                current = f"{item['current']} / {item['threshold']}"
+            else:
+                current = f"{item['current']:g} / {item['threshold']:g}"
+            if remaining is None:
+                due_text = ""
+            elif remaining <= 0:
+                due_text = "**OVERDUE**"
+            elif due:
+                due_text = "**DUE SOON**"
+            else:
+                due_text = ""
+        lines.append(
+            f"| {item['label']} | R{item['owner']} | {current} | {text} "
+            f"| {due_text} |")
+    return "\n".join(lines) + "\n"
+
+
 def render_markdown(items):
     """Render ``items`` (report() output) as the ``## Pending reviews``
     section appended to radar-metrics.md.
@@ -376,6 +450,9 @@ def main(argv):
         print(f"UNPARSEABLE: {e}", file=sys.stderr)
         return 1
 
+    if "--upcoming" in argv:
+        sys.stdout.write(render_upcoming(items))
+        return 0
     if "--markdown" in argv:
         sys.stdout.write(render_markdown(items))
         return 0

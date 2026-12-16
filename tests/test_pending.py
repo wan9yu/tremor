@@ -228,5 +228,59 @@ class TestEvaluateDataDependentFormsAgainstStubbedRows(unittest.TestCase):
         self.assertEqual(item2["current"], 1)
 
 
+class TestUpcoming(unittest.TestCase):
+    def _evaluated(self, kind, current, threshold, label="item", owner="40",
+                   predicate="x"):
+        item = _item(kind, {}, predicate_text=predicate)
+        item["label"] = label
+        item["owner"] = owner
+        item["current"] = current
+        item["threshold"] = threshold
+        return item
+
+    def test_sorted_by_remaining_with_manual_last(self):
+        items = [
+            self._evaluated("manual", None, None, label="manual item"),
+            self._evaluated("rows_since", 78, 90, label="cnh_cny post-guard"),
+            self._evaluated("round", 35, 40, label="usd_xccy_basis"),
+            self._evaluated("date", "2026-12-16", "2026-12-20",
+                            label="soon date"),
+            self._evaluated("date", "2026-12-16", "2027-01-07",
+                            label="later date"),
+        ]
+        rows = pending.upcoming(items)
+        self.assertEqual(
+            [row[0]["label"] for row in rows],
+            ["soon date", "usd_xccy_basis", "cnh_cny post-guard",
+             "later date", "manual item"])
+        self.assertTrue(rows[0][3])
+        self.assertFalse(rows[1][3])
+        self.assertFalse(rows[2][3])
+
+    def test_render_marks_due_and_overdue(self):
+        items = [
+            self._evaluated("rows_since", 88, 90, label="near"),
+            self._evaluated("scored", 91, 90, label="over"),
+            self._evaluated("date", "2026-12-16", "2026-12-20", label="soon"),
+            self._evaluated("round", 35, 40, label="calm"),
+            self._evaluated("manual", None, None, label="manual"),
+        ]
+        text = pending.render_upcoming(items)
+        self.assertIn("| near | R40 | 88 / 90 | 2 readings | **DUE SOON** |", text)
+        self.assertIn("| over | R40 | 91 / 90 | -1 readings | **OVERDUE** |", text)
+        self.assertIn("| soon | R40 | 2026-12-16 / 2026-12-20 | 4 days | **DUE SOON** |", text)
+        self.assertIn("| manual | R40 | — | manual |  |", text)
+
+    def test_malformed_date_or_unparsed_number_does_not_raise(self):
+        items = [
+            self._evaluated("date", "not-a-date", "2026-12-20",
+                            label="bad date"),
+            self._evaluated("scored", None, 90, label="unevaluated"),
+        ]
+        text = pending.render_upcoming(items)
+        self.assertIn("| bad date | R40 | not-a-date / 2026-12-20 | date |  |", text)
+        self.assertIn("| unevaluated | R40 | — | unparsed |  |", text)
+
+
 if __name__ == "__main__":
     unittest.main()

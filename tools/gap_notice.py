@@ -119,14 +119,25 @@ def findings(today, data_dir, days=7, lines=SNAPSHOT_LINES):
     return found
 
 
+def statuses(today, data_dir, days=7, lines=SNAPSHOT_LINES):
+    """Every window date as ``(date, 'missing' | 'dark' | 'clean')``."""
+    found = dict(findings(today, data_dir, days, lines))
+    return [(day, found.get(day, "clean")) for day in window(today, days)]
+
+
 def render(found):
     """One ``<date> <reason>`` line per finding, or ``''`` when clean."""
     return "\n".join(f"{day} {reason}" for day, reason in found)
 
 
-def main():
+def main(argv=None):
+    args = list(sys.argv[1:] if argv is None else argv)
+    if args not in ([], ["--all"]):
+        raise SystemExit("usage: gap_notice.py [--all]")
     today = date.fromisoformat(clock.china_today())
-    text = render(findings(today, DATA))
+    rows = statuses(today, DATA) if args == ["--all"] else findings(
+        today, DATA)
+    text = render(rows)
     if text:
         print(text)
     return 0

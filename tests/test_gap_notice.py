@@ -274,6 +274,21 @@ class TestFindings(unittest.TestCase):
             self.assertEqual(gap_notice.findings(TODAY, directory), [])
 
 
+class TestStatuses(unittest.TestCase):
+    def test_every_window_date_has_a_reason(self):
+        with tempfile.TemporaryDirectory() as directory:
+            days = [day for day in gap_notice.window(TODAY)
+                    if day != "2026-11-26"]
+            _summary(directory, days)
+            _line(directory, "flights",
+                  [{"date": "2026-11-25", "status": "dark",
+                    "source_note": "no reading: sampled +2.0h"}])
+            statuses = dict(gap_notice.statuses(TODAY, directory))
+        self.assertEqual(statuses["2026-11-20"], "clean")
+        self.assertEqual(statuses["2026-11-25"], "dark")
+        self.assertEqual(statuses["2026-11-26"], "missing")
+
+
 class TestRender(unittest.TestCase):
     def test_one_line_per_finding(self):
         self.assertEqual(
@@ -292,7 +307,7 @@ class TestMain(unittest.TestCase):
                                   lambda: TODAY.isoformat()):
             out = io.StringIO()
             with contextlib.redirect_stdout(out):
-                self.assertEqual(gap_notice.main(), 0)
+                self.assertEqual(gap_notice.main([]), 0)
             return out.getvalue()
 
     def test_a_clean_week_prints_nothing(self):
@@ -311,6 +326,19 @@ class TestMain(unittest.TestCase):
                        if day != "2026-11-26"]
             _summary(directory, present)
             self.assertEqual(self._run(directory), "2026-11-26 missing\n")
+
+    def test_all_prints_every_window_date(self):
+        with tempfile.TemporaryDirectory() as directory:
+            _summary(directory, gap_notice.window(TODAY))
+            with support.stub_attr(gap_notice, "DATA", directory), \
+                    support.stub_attr(clock, "china_today",
+                                      lambda: TODAY.isoformat()):
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out):
+                    self.assertEqual(gap_notice.main(["--all"]), 0)
+            self.assertEqual(
+                out.getvalue().splitlines(),
+                [f"{day} clean" for day in gap_notice.window(TODAY)])
 
 
 class TestSnapshotLineList(unittest.TestCase):
