@@ -159,3 +159,4 @@ date,raw_value,z_score,trembling,direction,source_note,obs_date,status
 2026-12-14,-1.487,1.464,0,up,"GDELT full-day average tone, 61293 events (2026-12-13) [sampled 01:09:59Z]",2026-12-13,scoring
 2026-12-15,-1.487,,0,,"GDELT full-day average tone, 61293 events (2026-12-13) [sampled 22:34:22Z] [stale: observation already recorded]",2026-12-13,stale
 2026-12-16,-1.536,1.204,0,up,"GDELT full-day average tone, 103016 events (2026-12-14) [sampled 22:57:06Z]",2026-12-14,scoring
+2026-12-17,-1.554,1.112,0,up,"GDELT full-day average tone, 113734 events (2026-12-15) [sampled 22:31:19Z]",2026-12-15,scoring

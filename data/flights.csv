@@ -177,3 +177,4 @@ date,raw_value,z_score,trembling,direction,source_note,obs_date,status
 2026-12-14,,,0,,"no reading: sampled +2.3h from the 22:30Z target (CI delayed past the sleep window) — a reading this far into the diurnal cycle measures the clock, not the world; not scored :: ADS-B regions [W/C Europe=48, US East=612, US West=539, E Asia/Japan=179] via adsb.fi, adsb.lol [sampled 00:45:42Z]",,dark
 2026-12-15,1482,-1.390,0,down,"ADS-B regions [W/C Europe=234, US East=477, US West=646, E Asia/Japan=125] via adsb.fi (sole responder), adsb.lol [sampled 22:29:59Z]",,scoring
 2026-12-16,1619,-1.387,0,down,"ADS-B regions [W/C Europe=127, US East=603, US West=726, E Asia/Japan=163] via adsb.fi [sampled 22:55:01Z]",,scoring
+2026-12-17,1777,-0.462,0,down,"ADS-B regions [W/C Europe=177, US East=697, US West=773, E Asia/Japan=130] via adsb.fi, adsb.lol [sampled 22:30:00Z]",,scoring
