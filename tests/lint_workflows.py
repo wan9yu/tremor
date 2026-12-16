@@ -798,17 +798,17 @@ class TestFailureAlarmBodyMatchesTheStepOrder(unittest.TestCase):
     run wrote no row: a run that falls over in a derive tool or an audit has
     already pushed the day. The body must say which failures cost the day and
     which do not, and must keep the schedule-expiry sentence, which is true
-    either way. Pinned through ``support.workflow_run_steps`` so the assertion
-    reads the shell the workflow actually runs, not a comment beside it."""
+    either way. Pinned through ``_named_step_shell`` so the assertion reads the
+    shell the workflow actually runs, not a comment beside it."""
 
-    _TITLE = 'TITLE="tremor: the daily collection is failing"'
+    _STEP = "Raise the alarm on failure"
 
     def _alarm_block(self):
-        blocks = [s for s in support.workflow_run_steps(_path("daily.yml"))
-                  if self._TITLE in s]
-        self.assertEqual(len(blocks), 1,
-                          f"expected exactly one failure-alarm run block carrying {self._TITLE}")
-        return blocks[0]
+        block = _named_step_shell(support.read_text(_path("daily.yml")),
+                                  self._STEP)
+        if block is None:
+            self.fail(f"daily.yml has no `{self._STEP}` run block")
+        return block
 
     def _alarm_body(self):
         """The alarm block with runs of whitespace collapsed, so a sentence
@@ -843,6 +843,20 @@ class TestFailureAlarmBodyMatchesTheStepOrder(unittest.TestCase):
         # silently inside a shell double-quoted string.
         self.assertIn("$(date -u +%F)", block)
         self.assertEqual(block.count("$("), 2)
+
+    def test_alarm_title_distinguishes_a_post_commit_failure(self):
+        block = self._alarm_block()
+        self.assertIn('TITLE="tremor: post-commit check is failing"', block)
+        self.assertIn('TITLE="tremor: the daily collection is failing"', block)
+        self.assertIn('"$ROW_COMMITTED" = "1"', block)
+        self.assertIn('"$ROW_EXISTS" = "1"', block)
+
+    def test_the_commit_step_sets_the_committed_flag(self):
+        block = _named_step_shell(support.read_text(_path("daily.yml")),
+                                  "Commit the day")
+        if block is None:
+            self.fail("daily.yml has no `Commit the day` run block")
+        self.assertIn('echo "ROW_COMMITTED=1" >> "$GITHUB_ENV"', block)
 
 
 class TestCiHasTheGateLintSplit(unittest.TestCase):
