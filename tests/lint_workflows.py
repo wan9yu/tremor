@@ -1051,10 +1051,10 @@ class TestGapNoticeWorkflow(unittest.TestCase):
 class TestIntradayDispatchesTheDailyRelay(unittest.TestCase):
     """The 20Z intraday tick asks the daily relay for a near-target attempt.
 
-    GitHub's schedule drops or delays runs by hours; the 20Z intraday run is
-    the scheduled tick closest to 22:30Z. The dispatch only fires in a
-    19:00–22:15Z window when today's row is absent, and a dispatch failure
-    must not fail the side-sample."""
+    GitHub's schedule drops or delays runs by hours; the intraday ticks are
+    the scheduled samples closest to 22:30Z. The dispatch fires in a
+    17:00–23:15Z window when today's row is absent and no daily run is
+    already active; a dispatch failure must not fail the side-sample."""
 
     PATH = _path("intraday.yml")
     STEP = "Ask the daily relay for a near-target attempt"
@@ -1078,7 +1078,8 @@ class TestIntradayDispatchesTheDailyRelay(unittest.TestCase):
             handle.write(body)
         os.chmod(path, 0o700)
 
-    def _run(self, hhmm, row_present, gh_fails=False):
+    def _run(self, hhmm, row_present, gh_fails=False, active="0",
+             list_fails=False):
         script = _named_step_shell(self._text(), self.STEP)
         if script is None:
             self.fail(f"intraday.yml has no `{self.STEP}` run block")
@@ -1087,7 +1088,11 @@ class TestIntradayDispatchesTheDailyRelay(unittest.TestCase):
                     "  printf '%s' \"$STUB_DATE\"\nfi\n")
         if os.path.exists(self.log_path):
             os.remove(self.log_path)
-        self._stub("gh", "#!/bin/sh\necho \"$*\" >> \"$GH_LOG\"\n"
+        self._stub("gh", "#!/bin/sh\n"
+                   "if [ \"$1\" = \"run\" ] && [ \"$2\" = \"list\" ]; then\n"
+                   "  if [ \"$GH_LIST_FAILS\" = \"1\" ]; then exit 1; fi\n"
+                   "  printf '%s' \"$GH_ACTIVE\"\n  exit 0\nfi\n"
+                   "echo \"$*\" >> \"$GH_LOG\"\n"
                    "if [ \"$GH_FAILS\" = \"1\" ]; then exit 1; fi\n"
                    "exit 0\n")
         summary = os.path.join(self.tmp, "data", "summary.csv")
@@ -1101,6 +1106,8 @@ class TestIntradayDispatchesTheDailyRelay(unittest.TestCase):
             "STUB_HHMM": hhmm,
             "STUB_DATE": self.ROW_DATE,
             "GH_LOG": self.log_path,
+            "GH_ACTIVE": active,
+            "GH_LIST_FAILS": "1" if list_fails else "",
             "GH_FAILS": "1" if gh_fails else "",
             "GH_TOKEN": "unused",
             "GH_REPO": "owner/repo",
@@ -1131,8 +1138,10 @@ class TestIntradayDispatchesTheDailyRelay(unittest.TestCase):
         block = steps[self.STEP]
         for needle in ("continue-on-error: true", "GH_TOKEN:",
                        "gh workflow run daily.yml --ref main",
-                       "date -u +%H%M", "TZ=Asia/Shanghai date +%F",
-                       "data/summary.csv"):
+                       "date -u +%H%M", "1700", "2315",
+                       "gh run list --workflow daily.yml",
+                       'select(.status != "completed")',
+                       "TZ=Asia/Shanghai date +%F", "data/summary.csv"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, block)
 
@@ -1147,18 +1156,29 @@ class TestIntradayDispatchesTheDailyRelay(unittest.TestCase):
         self.assertEqual(log, [])
 
     def test_the_window_edges_dispatch(self):
-        for hhmm in ("1900", "2215"):
+        for hhmm in ("1700", "2315"):
             with self.subTest(hhmm=hhmm):
                 proc, log = self._run(hhmm, row_present=False)
                 self.assertEqual(proc.returncode, 0, proc.stderr)
                 self.assertEqual(log, ["workflow run daily.yml --ref main"])
 
     def test_outside_the_window_it_does_nothing(self):
-        for hhmm in ("1859", "2216"):
+        for hhmm in ("1659", "2316"):
             with self.subTest(hhmm=hhmm):
                 proc, log = self._run(hhmm, row_present=False)
                 self.assertEqual(proc.returncode, 0, proc.stderr)
                 self.assertEqual(log, [])
+
+    def test_an_active_daily_run_skips_the_dispatch(self):
+        proc, log = self._run("2000", row_present=False, active="1")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(log, [])
+        self.assertIn("already active", proc.stdout)
+
+    def test_a_failed_run_list_is_fail_open(self):
+        proc, log = self._run("2000", row_present=False, list_fails=True)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(log, ["workflow run daily.yml --ref main"])
 
     def test_a_dispatch_failure_does_not_fail_the_step(self):
         proc, log = self._run("2000", row_present=False, gh_fails=True)

@@ -27,7 +27,7 @@ permissions:
   actions: write           # dispatch daily.yml when this 20Z run is near target
 
 concurrency:
-  group: tremor-intraday      # its own group; must not queue behind the daily job
+  group: tremor-intraday      # own group; never queues behind the daily
   cancel-in-progress: false
 
 jobs:
@@ -42,7 +42,10 @@ jobs:
       # is the scheduled tick closest to the 22:30Z daily target; ask the
       # daily workflow for one attempt while the target is still ahead. The
       # daily Decide/sleep/row guard/recheck do the rest, and a dispatch
-      # failure must not cost the side-sample.
+      # failure must not cost the side-sample. The window runs from 17:00Z
+      # (22:30 minus the 5.5h sleep cap) through 23:15Z: an early tick can
+      # still sleep to the target, while a late one can at least land the
+      # flights snapshot inside its 1.5h tolerance.
       - name: Ask the daily relay for a near-target attempt
         continue-on-error: true
         env:
@@ -50,12 +53,24 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           now="$(date -u +%H%M)"
-          if [ "$now" -lt 1900 ] || [ "$now" -gt 2215 ]; then
+          now=$((10#$now))
+          if [ "$now" -lt 1700 ] || [ "$now" -gt 2315 ]; then
             echo "outside the dispatch window"
             exit 0
           fi
           if grep -q "^$(TZ=Asia/Shanghai date +%F)," data/summary.csv; then
             echo "today's row is already published"
+            exit 0
+          fi
+          active="$(gh run list --workflow daily.yml --limit 10 \
+                --json status \
+                --jq '[.[] | select(.status != "completed")] | length')" \
+            || active=0
+          case "$active" in
+            ''|*[!0-9]*) active=0 ;;
+          esac
+          if [ "$active" -gt 0 ]; then
+            echo "a daily run is already active"
             exit 0
           fi
           gh workflow run daily.yml --ref main \
@@ -85,4 +100,5 @@ jobs:
             echo "push attempt $attempt failed, retrying"
             sleep 5
           done
-          echo "could not push after 3 attempts; the sample is lost and that is acceptable"
+          echo "could not push after 3 attempts; the sample is lost and" \
+            "that is acceptable"
