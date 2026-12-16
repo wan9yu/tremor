@@ -907,18 +907,25 @@ class TestRequirementsFileMatchesEachWorkflowsTier(unittest.TestCase):
 
 
 _GH_STUB = """#!/bin/sh
-# Record the operation the workflow asked for and emulate the two list
-# outcomes the tests need. Nothing here talks to GitHub.
+# Record the operation the workflow asked for and emulate the list outcomes
+# the tests need. Nothing here talks to GitHub.
 if [ "$1" = "issue" ] && [ "$2" = "list" ]; then
   echo "list $*" >> "$GH_LOG"
-  if [ "$GH_LIST_FAILS" = "1" ]; then
-    exit 1
-  fi
-  printf '%s' "$GH_LIST_OUT"
+  case "$*" in
+    *"tremor: daily row in:title"*)
+      if [ "$GH_OPEN_LIST_FAILS" = "1" ]; then exit 1; fi
+      printf '%s' "$GH_OPEN_LIST" ;;
+    *)
+      if [ "$GH_LIST_FAILS" = "1" ]; then exit 1; fi
+      printf '%s' "$GH_LIST_OUT" ;;
+  esac
 elif [ "$1" = "issue" ] && [ "$2" = "create" ]; then
   echo "create $4" >> "$GH_LOG"
 elif [ "$1" = "issue" ] && [ "$2" = "comment" ]; then
   echo "comment $3" >> "$GH_LOG"
+elif [ "$1" = "issue" ] && [ "$2" = "close" ]; then
+  echo "close $3" >> "$GH_LOG"
+  if [ "$GH_CLOSE_FAILS" = "1" ]; then exit 1; fi
 fi
 exit 0
 """
@@ -955,20 +962,28 @@ class TestGapNoticeWorkflow(unittest.TestCase):
             handle.write(body)
         os.chmod(path, 0o700)
 
-    def _run(self, findings, list_output="", list_fails=False):
+    def _run(self, findings, list_output="", list_fails=False,
+             open_list="", open_list_fails=False, statuses="",
+             close_fails=False):
         """Run the scan step with stub tools; return (proc, gh operations)."""
         script = _named_step_shell(self._text(), self.STEP)
         if script is None:
             self.fail(f"gap.yml has no `{self.STEP}` run block")
-        self._stub("python3", "#!/bin/sh\nprintf '%s' \"$FINDINGS\"\n")
+        self._stub("python3", "#!/bin/sh\nif [ \"$2\" = \"--all\" ]; then\n"
+                    "  printf '%s' \"$STATUSES\"\nelse\n"
+                    "  printf '%s' \"$FINDINGS\"\nfi\n")
         self._stub("gh", _GH_STUB)
         env = dict(os.environ)
         env.update({
             "PATH": self.bin + os.pathsep + env.get("PATH", ""),
             "FINDINGS": findings,
+            "STATUSES": statuses,
             "GH_LOG": self.log_path,
             "GH_LIST_OUT": list_output,
             "GH_LIST_FAILS": "1" if list_fails else "",
+            "GH_OPEN_LIST": open_list,
+            "GH_OPEN_LIST_FAILS": "1" if open_list_fails else "",
+            "GH_CLOSE_FAILS": "1" if close_fails else "",
             "GITHUB_SERVER_URL": "https://github.example",
             "GITHUB_REPOSITORY": "owner/repo",
             "GITHUB_RUN_ID": "7",
@@ -1016,42 +1031,85 @@ class TestGapNoticeWorkflow(unittest.TestCase):
     def test_a_clean_week_files_nothing(self):
         proc, log = self._run("")
         self.assertEqual(proc.returncode, 0, proc.stderr)
-        self.assertEqual(log, [])
+        self.assertEqual([line for line in log if not line.startswith("list ")],
+                         [])
+        self.assertTrue(any("tremor: daily row in:title" in line
+                            for line in log),
+                        "the cleanup pass must still list open gap issues")
         self.assertIn("no gap", proc.stdout)
 
     def test_each_finding_opens_one_date_titled_issue(self):
         proc, log = self._run("2026-11-24 missing\n2026-11-26 dark")
         self.assertEqual(proc.returncode, 0, proc.stderr)
-        lists = [line for line in log if line.startswith("list ")]
+        lists = [line for line in log
+                 if line.startswith("list ") and "--state all" in line]
         creates = [line for line in log if line.startswith("create ")]
         self.assertEqual(len(lists), 2)
         self.assertEqual(creates, [
             "create tremor: daily row 2026-11-24",
             "create tremor: daily row 2026-11-26",
         ])
-        self.assertIn("--state open", lists[0])
-        self.assertIn("--jq .[0].number // empty", lists[0])
         self.assertIn("--search tremor: daily row 2026-11-24 in:title",
                       lists[0])
         self.assertIn("--search tremor: daily row 2026-11-26 in:title",
                       lists[1])
 
     def test_an_existing_date_issue_is_appended_to(self):
-        proc, log = self._run("2026-11-26 dark", list_output="42")
+        proc, log = self._run("2026-11-26 dark", list_output="42 OPEN")
         self.assertEqual(proc.returncode, 0, proc.stderr)
-        lists = [line for line in log if line.startswith("list ")]
+        lists = [line for line in log
+                 if line.startswith("list ") and "--state all" in line]
         comments = [line for line in log if line.startswith("comment ")]
         self.assertEqual(len(lists), 1)
         self.assertIn("--search tremor: daily row 2026-11-26 in:title",
                       lists[0])
         self.assertEqual(comments, ["comment 42"])
 
+    def test_a_closed_date_issue_is_not_reopened_or_commented(self):
+        proc, log = self._run("2026-11-26 dark", list_output="42 CLOSED")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual([line for line in log if line.startswith("create ")],
+                         [])
+        self.assertEqual([line for line in log if line.startswith("comment ")],
+                         [])
+
     def test_a_list_failure_fails_the_step(self):
         proc, log = self._run("2026-11-26 dark", list_fails=True)
         self.assertEqual(proc.returncode, 1)
-        self.assertEqual(len(log), 1)
-        self.assertTrue(log[0].startswith("list "))
+        self.assertTrue(any(line.startswith("list ") for line in log))
         self.assertNotIn("create", "".join(log))
+
+    def test_cleanup_closes_old_or_clean_issues_only(self):
+        statuses = "2026-11-24 dark\n2026-11-25 clean\n"
+        open_list = ("9\ttremor: daily row 2026-11-24\n"
+                     "10\ttremor: daily row 2026-11-23\n"
+                     "11\ttremor: weekly summary 2026-11-23\n")
+        proc, log = self._run("", statuses=statuses, open_list=open_list)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        closes = [line for line in log if line.startswith("close ")]
+        self.assertEqual(closes, ["close 10"])
+
+    def test_cleanup_keeps_a_current_finding(self):
+        statuses = "2026-11-26 dark\n"
+        open_list = "42\ttremor: daily row 2026-11-26\n"
+        proc, log = self._run("", statuses=statuses, open_list=open_list)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual([line for line in log if line.startswith("close ")],
+                         [])
+
+    def test_cleanup_close_failure_is_a_warning(self):
+        statuses = "2026-11-26 clean\n"
+        open_list = "42\ttremor: daily row 2026-11-26\n"
+        proc, log = self._run("", statuses=statuses, open_list=open_list,
+                              close_fails=True)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual([line for line in log if line.startswith("close ")],
+                         ["close 42"])
+        self.assertIn("could not close issue 42", proc.stdout)
+
+    def test_cleanup_list_failure_fails_the_step(self):
+        proc, log = self._run("", open_list_fails=True)
+        self.assertEqual(proc.returncode, 1)
 
     def test_the_loop_is_heredoc_fed_not_piped(self):
         block = _named_step_blocks(self._text())[self.STEP]
