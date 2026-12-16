@@ -1305,3 +1305,45 @@ change, no STABLE_SINCE bump.
 Full suite green (gate, audit including radar-metrics freshness + round-index parity + no-overdue-pending +
 retracted-phrase, lint stdlib-only, replay --check 0-divergence, pending 0 overdue); radar-metrics.md
 regenerated.
+
+### Round 36 — 2026-12-16 (the flights fixed-hour re-review: guard holds, 15/106 dark, no off-hour scoring, re-armed for the relay era)
+
+A scheduled-tripwire round, not a discretionary one. The R26 promise to re-review flights after
+~90 collection days of the fixed-hour regime fired at `rows_since(flights, 2026-09-02) >= 90`
+(91 scored) on 2026-12-14; the post-commit audit failed the 12-14 and 12-15 daily runs (the rows
+were written; the failure is the audit's no-overdue-pending gate). This round does the promised
+re-review and re-arms the item for the relay era.
+
+**Fixed-hour regime, 2026-09-02..2026-12-16.** 106 rows: 91 scoring, 15 dark. All 15 dark are
+`apply_sample_guard` refusals (`no reading: sampled ...`); none is a source failure. Among scoring
+rows, 59 sampled exactly 22:30:00Z and 32 landed 0.001–1.481h late, inside the ±1.5h tolerance;
+no scoring sample exceeded ±1.5h (the 15 refusals sat at +1.82h to +8.29h). Period split:
+09-02..11-23 83 rows / 4 dark; 11-24..11-30 7 rows / 5 dark (the queue-delay incident); 12-01..12-16
+16 rows / 6 dark (relay era: 12-09 clean via the first intraday dispatch, 12-12/13/15/16 clean,
+12-14 +2.3h, 12-10 +8.3h).
+
+**Alarm days since 2026-09-02.** Two alarm-direction trembles:
+
+- 2026-11-14 (z −8.421, raw 614, sampled 22:30:00Z): on target; all four regions down
+  (W/C Europe 209, US East 123, US West 165, E Asia/Japan 117). Not the sample-hour class.
+- 2026-12-02 (z −3.199, raw 1330, sampled 23:43:20Z, +1.22h): inside the declared ±1.5h
+  tolerance; the drop is regional (US West 317, W/C Europe 69; US East 765 and E Asia 179
+  normal), not a uniform diurnal shift. Accepted under the declared tolerance; not the 08-28
+  CI-queue artifact class.
+
+No scored sample beyond ±1.5h; the anti-loophole is not triggered.
+
+**Verdict: RETAINED.** The guard holds; the benign failure mode (dark, never a scored off-hour
+reading) is what R25.1 accepted. The 15/106 dark rate (14.2%) is driven by GitHub schedule delay,
+not by a scoring defect; the new relay and the first intraday dispatch (12-08 19:57Z → 12-09
+0 dark) reduce extreme late fills but do not yet eliminate them (12-10 +8.3h). The 22:30Z baseline
+stays continuous for the total only; R34's per-region share warning stands.
+
+**Bookkeeping.** The pending item rolls to
+`[opened R26 · owner R36 · fires: rows_since(flights, 2026-12-16) >= 90]` for the relay era; the
+round index gains this line; radar-metrics.md regenerated. Docs-only: no fetcher, tier, scoring,
+threshold or data change, no STABLE_SINCE bump.
+
+Full suite green (gate, audit including radar-metrics freshness + round-index parity +
+no-overdue-pending + retracted-phrase, lint stdlib-only, replay --check 0-divergence, pending
+0 overdue); radar-metrics.md regenerated.
