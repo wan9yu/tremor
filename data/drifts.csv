@@ -135,3 +135,4 @@ date,line,event,direction,trail_median,reference,ratio
 2023-11-19,gnss_interference,clear,high,0.27345,0.2289,1.195
 2026-12-14,control_daylength,open,low,28870,47554.5,0.607
 2026-12-15,control_daylength,hold,low,28703.5,47554.5,0.604
+2026-12-16,control_daylength,hold,low,28626,47554.5,0.602
