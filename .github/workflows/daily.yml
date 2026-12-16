@@ -307,7 +307,7 @@ jobs:
         run: |
           run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
           run_url="$run_url/actions/runs/$GITHUB_RUN_ID"
-          if [ "$ROW_COMMITTED" = "1" ] || [ "$ROW_EXISTS" = "1" ]; then
+          if [ "$ROW_COMMITTED" = "1" ]; then
             TITLE="tremor: post-commit check is failing"
           else
             TITLE="tremor: the daily collection is failing"

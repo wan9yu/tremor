@@ -863,7 +863,7 @@ class TestFailureAlarmBodyMatchesTheStepOrder(unittest.TestCase):
         self.assertIn('TITLE="tremor: post-commit check is failing"', block)
         self.assertIn('TITLE="tremor: the daily collection is failing"', block)
         self.assertIn('"$ROW_COMMITTED" = "1"', block)
-        self.assertIn('"$ROW_EXISTS" = "1"', block)
+        self.assertNotIn('"$ROW_EXISTS" = "1"', block)
 
     def test_the_commit_step_sets_the_committed_flag(self):
         block = _named_step_shell(support.read_text(_path("daily.yml")),
@@ -1164,8 +1164,7 @@ class TestIntradayDispatchesTheDailyRelay(unittest.TestCase):
             handle.write(body)
         os.chmod(path, 0o700)
 
-    def _run(self, hhmm, row_present, gh_fails=False, active="0",
-             list_fails=False):
+    def _run(self, hhmm, row_present, gh_fails=False):
         script = _named_step_shell(self._text(), self.STEP)
         if script is None:
             self.fail(f"intraday.yml has no `{self.STEP}` run block")
@@ -1174,11 +1173,7 @@ class TestIntradayDispatchesTheDailyRelay(unittest.TestCase):
                     "  printf '%s' \"$STUB_DATE\"\nfi\n")
         if os.path.exists(self.log_path):
             os.remove(self.log_path)
-        self._stub("gh", "#!/bin/sh\n"
-                   "if [ \"$1\" = \"run\" ] && [ \"$2\" = \"list\" ]; then\n"
-                   "  if [ \"$GH_LIST_FAILS\" = \"1\" ]; then exit 1; fi\n"
-                   "  printf '%s' \"$GH_ACTIVE\"\n  exit 0\nfi\n"
-                   "echo \"$*\" >> \"$GH_LOG\"\n"
+        self._stub("gh", "#!/bin/sh\necho \"$*\" >> \"$GH_LOG\"\n"
                    "if [ \"$GH_FAILS\" = \"1\" ]; then exit 1; fi\n"
                    "exit 0\n")
         summary = os.path.join(self.tmp, "data", "summary.csv")
@@ -1192,8 +1187,6 @@ class TestIntradayDispatchesTheDailyRelay(unittest.TestCase):
             "STUB_HHMM": hhmm,
             "STUB_DATE": self.ROW_DATE,
             "GH_LOG": self.log_path,
-            "GH_ACTIVE": active,
-            "GH_LIST_FAILS": "1" if list_fails else "",
             "GH_FAILS": "1" if gh_fails else "",
             "GH_TOKEN": "unused",
             "GH_REPO": "owner/repo",
@@ -1225,8 +1218,6 @@ class TestIntradayDispatchesTheDailyRelay(unittest.TestCase):
         for needle in ("continue-on-error: true", "GH_TOKEN:",
                        "gh workflow run daily.yml --ref main",
                        "date -u +%H%M", "1700", "2315",
-                       "gh run list --workflow daily.yml",
-                       'select(.status != "completed")',
                        "TZ=Asia/Shanghai date +%F", "data/summary.csv"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, block)
@@ -1249,22 +1240,11 @@ class TestIntradayDispatchesTheDailyRelay(unittest.TestCase):
                 self.assertEqual(log, ["workflow run daily.yml --ref main"])
 
     def test_outside_the_window_it_does_nothing(self):
-        for hhmm in ("1659", "2316"):
+        for hhmm in ("0800", "1659", "2316"):
             with self.subTest(hhmm=hhmm):
                 proc, log = self._run(hhmm, row_present=False)
                 self.assertEqual(proc.returncode, 0, proc.stderr)
                 self.assertEqual(log, [])
-
-    def test_an_active_daily_run_skips_the_dispatch(self):
-        proc, log = self._run("2000", row_present=False, active="1")
-        self.assertEqual(proc.returncode, 0, proc.stderr)
-        self.assertEqual(log, [])
-        self.assertIn("already active", proc.stdout)
-
-    def test_a_failed_run_list_is_fail_open(self):
-        proc, log = self._run("2000", row_present=False, list_fails=True)
-        self.assertEqual(proc.returncode, 0, proc.stderr)
-        self.assertEqual(log, ["workflow run daily.yml --ref main"])
 
     def test_a_dispatch_failure_does_not_fail_the_step(self):
         proc, log = self._run("2000", row_present=False, gh_fails=True)

@@ -45,7 +45,8 @@ jobs:
       # failure must not cost the side-sample. The window runs from 17:00Z
       # (22:30 minus the 5.5h sleep cap) through 23:15Z: an early tick can
       # still sleep to the target, while a late one can at least land the
-      # flights snapshot inside its 1.5h tolerance.
+      # flights snapshot inside its 1.5h tolerance; cnh_cny's 0.5h tolerance
+      # is already past, so a late dispatch still leaves that line dark.
       - name: Ask the daily relay for a near-target attempt
         continue-on-error: true
         env:
@@ -60,17 +61,6 @@ jobs:
           fi
           if grep -q "^$(TZ=Asia/Shanghai date +%F)," data/summary.csv; then
             echo "today's row is already published"
-            exit 0
-          fi
-          active="$(gh run list --workflow daily.yml --limit 10 \
-                --json status \
-                --jq '[.[] | select(.status != "completed")] | length')" \
-            || active=0
-          case "$active" in
-            ''|*[!0-9]*) active=0 ;;
-          esac
-          if [ "$active" -gt 0 ]; then
-            echo "a daily run is already active"
             exit 0
           fi
           gh workflow run daily.yml --ref main \
