@@ -135,3 +135,4 @@ date,raw_value,z_score,trembling,direction,source_note,obs_date,status
 2026-12-16,4.903,-1.062,0,down,"US Treasury cash $847,773m / $172,907m mean daily withdrawal over 20 business days to 2026-12-14 = 4.90 days of outflows [sampled 22:57:04Z]",2026-12-14,scoring
 2026-12-17,5.159,-0.638,0,down,"US Treasury cash $935,705m / $181,368m mean daily withdrawal over 20 business days to 2026-12-15 = 5.16 days of outflows [sampled 22:31:18Z]",2026-12-15,scoring
 2026-12-18,5.483,-0.101,0,down,"US Treasury cash $924,399m / $168,596m mean daily withdrawal over 20 business days to 2026-12-16 = 5.48 days of outflows [sampled 22:31:01Z]",2026-12-16,scoring
+2026-12-19,4.953,-0.957,0,down,"US Treasury cash $902,930m / $182,314m mean daily withdrawal over 20 business days to 2026-12-17 = 4.95 days of outflows [sampled 22:31:17Z]",2026-12-17,scoring
