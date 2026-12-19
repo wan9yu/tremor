@@ -1605,3 +1605,4 @@ date,raw_value,z_score,trembling,direction,source_note,obs_date,status
 2026-12-17,3.67,0.924,0,up,NOAA SWPC planetary Kp daily max 3.67 on 2026-12-15 [sampled 22:31:30Z],2026-12-15,scoring
 2026-12-18,2.33,-0.924,0,down,NOAA SWPC planetary Kp daily max 2.33 on 2026-12-16 [sampled 22:31:14Z],2026-12-16,scoring
 2026-12-19,2.33,-0.924,0,down,NOAA SWPC planetary Kp daily max 2.33 on 2026-12-17 [sampled 22:31:28Z],2026-12-17,scoring
+2026-12-20,1.67,-1.835,0,down,NOAA SWPC planetary Kp daily max 1.67 on 2026-12-18 [sampled 22:31:08Z],2026-12-18,scoring

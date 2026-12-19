@@ -180,3 +180,4 @@ date,raw_value,z_score,trembling,direction,source_note,obs_date,status
 2026-12-17,1777,-0.462,0,down,"ADS-B regions [W/C Europe=177, US East=697, US West=773, E Asia/Japan=130] via adsb.fi, adsb.lol [sampled 22:30:00Z]",,scoring
 2026-12-18,1983,1.105,0,up,"ADS-B regions [W/C Europe=218, US East=819, US West=819, E Asia/Japan=127] via adsb.fi, adsb.lol [sampled 22:30:00Z]",,scoring
 2026-12-19,1822,0.401,0,up,"ADS-B regions [W/C Europe=213, US East=733, US West=758, E Asia/Japan=118] via adsb.fi, adsb.lol [sampled 22:29:59Z]",,scoring
+2026-12-20,1600,0.651,0,up,"ADS-B regions [W/C Europe=176, US East=599, US West=709, E Asia/Japan=116] via adsb.fi, adsb.lol [sampled 22:30:00Z]",,scoring

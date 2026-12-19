@@ -1603,3 +1603,4 @@ date,raw_value,z_score,trembling,direction,source_note,obs_date,status
 2026-12-17,0.4045,-0.604,0,down,GPSJam 2026-12-15: 12162/3006358 aircraft with bad GPS [sampled 22:30:39Z],2026-12-15,scoring
 2026-12-18,0.3889,-0.952,0,down,GPSJam 2026-12-16: 12114/3114624 aircraft with bad GPS [sampled 22:30:18Z],2026-12-16,scoring
 2026-12-19,0.4475,0.531,0,up,GPSJam 2026-12-17: 14645/3272936 aircraft with bad GPS [sampled 22:30:35Z],2026-12-17,scoring
+2026-12-20,0.387,-1.000,0,down,GPSJam 2026-12-18: 13369/3454166 aircraft with bad GPS [sampled 22:30:16Z],2026-12-18,scoring
