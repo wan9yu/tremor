@@ -182,3 +182,4 @@ date,raw_value,z_score,trembling,direction,source_note,obs_date,status
 2026-12-19,158,2.004,0,up,"Yahoo USDCNH 6.7108 − USDCNY 6.6950 (pips) [CNH 2026-12-18 21:59Z, CNY 2026-12-18 22:28Z, 28min apart] [session 2026-12-18] [sampled 22:30:16Z]",2026-12-18,scoring
 2026-12-20,,,0,,"no new observation: FX weekend, both legs frozen (CNH 2026-12-18 21:59Z, CNY 2026-12-19 21:32Z) — no simultaneous quote exists until Monday trade; dark by market closure, not failure [sampled 22:30:04Z]",,closed
 2026-12-21,151,,0,,"Yahoo USDCNH 6.7101 − USDCNY 6.6950 (pips) [CNH 2026-12-20 22:30Z, CNY 2026-12-20 21:32Z, 57min apart] [session 2026-12-18] [sampled 22:30:04Z] [stale: observation already recorded]",2026-12-18,stale
+2026-12-22,25,-0.762,0,down,"Yahoo USDCNH 6.7080 − USDCNY 6.7055 (pips) [CNH 2026-12-21 22:30Z, CNY 2026-12-21 22:07Z, 22min apart] [session 2026-12-21] [sampled 22:30:06Z]",2026-12-21,scoring
