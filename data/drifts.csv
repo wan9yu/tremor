@@ -140,3 +140,4 @@ date,line,event,direction,trail_median,reference,ratio
 2026-12-18,control_daylength,hold,low,28494,47554.5,0.599
 2026-12-19,control_daylength,hold,low,28386,47554.5,0.597
 2026-12-20,control_daylength,hold,low,28342,47554.5,0.596
+2026-12-21,control_daylength,hold,low,28323,47554.5,0.596
