@@ -931,3 +931,4 @@ date,raw_value,z_score,trembling,direction,source_note,obs_date,status
 2026-12-20,,,0,,FRED BAMLHE00EHYIOAS unavailable [sampled 22:30:46Z],,dark
 2026-12-21,,,0,,FRED BAMLHE00EHYIOAS unavailable [sampled 22:30:45Z],,dark
 2026-12-22,3.6,1.388,0,up,FRED BAMLHE00EHYIOAS OAS 2026-12-18 [sampled 22:31:28Z],2026-12-18,scoring
+2026-12-23,3.55,1.046,0,up,FRED BAMLHE00EHYIOAS OAS 2026-12-21 [sampled 22:30:32Z],2026-12-21,scoring
