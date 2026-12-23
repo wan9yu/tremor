@@ -5,7 +5,7 @@ never be counted or promoted. It exists to answer a question no real line can:
 **what does this instrument do when the world is definitionally boring?**
 
 Every other line mixes two things — what the world did, and what the apparatus
-did. When `grid_frequency` trembled we had to go and read Nordic grid reports to
+did. When `grid_frequency` trembled, Nordic grid reports had to be read to
 find out which. A control removes that ambiguity by measuring a quantity with no
 world in it: the length of the day at a fixed point on the globe is settled by
 orbital mechanics alone. It cannot be disordered. So every tremble it raises is
@@ -36,12 +36,12 @@ is precisely why the date is recorded rather than inferred.
 **As a standing measurement of the estimator.** Replaying 400 days of pure day
 length through the unmodified scoring rules produces **30 trembles (7.5%), every
 one of them in February and March** — the steep run-up to the spring equinox.
-That is the ground truth we could not otherwise obtain: a rolling median lags a
+That is ground truth not otherwise obtainable: a rolling median lags a
 sustained trend, so a trend alone reads as an anomaly, with no disorder present
 anywhere. It is the change-versus-level limit seen from the other side, and it
 means the expected behaviour of this line is KNOWN IN ADVANCE: it should be quiet
 most of the year and noisy approaching the equinoxes. **A tremble here in, say,
-August is not the trend — it is us.**
+August is not the trend — it is the pipeline.**
 
 Reading: day length in seconds at 51.4779N, 0.0E (Greenwich — arbitrary, fixed,
 and documented so it is never quietly moved). Source: sunrise-sunset.org, free

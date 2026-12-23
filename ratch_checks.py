@@ -14,13 +14,17 @@ def _load(module, name):
 
 
 CHECKS = [
-    _load("forbidden_literal", "NoForbiddenLiteral")(patterns=("cl[a]ude",)),
+    _load("forbidden_literal", "NoForbiddenLiteral")(
+        patterns=("cl[a]ude",),
+        commit="history",
+    ),
     _load("ai_signatures", "NoAiSignatures")(
-        allow=(r"actions@users\.noreply\.github\.com",),
+        identity_allow=(r"actions@users\.noreply\.github\.com",),
         fail_stale=True,
     ),
     _load("first_person", "NoFirstPerson")(
         strip_code=True,
+        docstrings=True,
         exclude_paths=("AGENTS.md", "radar-log*.md", "skills/**"),
     ),
     _load("loc_cap", "LocCap")(budgets={
@@ -36,6 +40,10 @@ CHECKS = [
     _load("reassurance", "NoReassuranceWords")(),
     _load("font_cdn", "NoExternalFontCdn")(),
     _load("autoclose", "NoAutocloseKeywords")(),
+    _load("skipped_tests", "NoSkippedTests")(
+        paths=("tests/test_*.py",),
+        frameworks=("unittest",),
+    ),
     _load("manifest_purity", "ManifestPurity")(),
     _load("exemption_liveness", "ExemptionLiveness")(),
 ]

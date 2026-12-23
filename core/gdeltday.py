@@ -7,7 +7,7 @@ the feel lines aggregate the WHOLE previous UTC day: material-conflict share
 day's ~96 files are downloaded once per run.
 
 Honesty: if under half the day's files are available the day returns None with
-a reason — a partial day would bias the share, and we'd rather say so.
+a reason — a partial day would bias the share, and the refusal is reported as such.
 """
 import io
 import zipfile

@@ -12,8 +12,8 @@ world.
 The fix is not to rewrite. It is to make the record RE-DERIVABLE, so both
 questions can be answered separately and honestly:
 
-  * what did we say at the time?  -> the committed CSVs, untouched
-  * what would we say now?        -> this tool
+  * what the record said at the time? -> the committed CSVs, untouched
+  * what the rules would say now? -> this tool
 
 Run it and it replays every line through ``normalize.judge`` exactly as
 ``collect.score_row`` does, using only the rows that preceded each row, and

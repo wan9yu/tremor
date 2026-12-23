@@ -180,7 +180,7 @@ class TransportError(RuntimeError):
 
 
 def canary_answers(day):
-    """Does a date we have ALREADY fetched still answer? One try, no backoff."""
+    """Does an ALREADY fetched date still answer? One try, no backoff."""
     try:
         day_summary(day, backoff=())
         return True

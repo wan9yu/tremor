@@ -320,8 +320,8 @@ def robust_z(history, today, dates=None, today_date=None, weekday_cycle=False,
     *available* readings (which can span more than ``window`` calendar days when
     a source has been down). ``z`` is None when there is not enough clean
     history — or no spread at all — to judge honestly, and ``status`` says WHICH
-    of those it was. Returning None is deliberate: tremor would rather say "I
-    can't tell yet" than fake a number, and naming the kind of "can't" is what
+    of those it was. Returning None is deliberate: tremor would rather say "not
+    known yet" than fake a number, and naming the kind of "not known" is what
     stops an unscoreable line from reading exactly like a calm one.
 
     De-cycling: sampling at a fixed time of day already removes the diurnal
@@ -434,8 +434,8 @@ def weekday_range_veto(history, dates, today, today_date,
     Until a line has ``max_samples`` same-weekday readings (when the proper
     weekday baseline engages in ``robust_z``), a full-window tremble can be a
     routine weekend dip read against a weekday-heavy window. With as few as
-    ``min_samples`` same-weekday readings we can still ask a scale-free
-    question: has this LEVEL been seen on this weekday before? If today lies
+    ``min_samples`` same-weekday readings, a scale-free question remains: has
+    this LEVEL been seen on this weekday before? If today lies
     inside the same-weekday [min, max] envelope (widened by ``margin`` of the
     span), the tremble is suppressed. No dispersion estimate is used — a
     genuine crisis value falls outside every previously seen same-weekday

@@ -33,7 +33,7 @@ alarm bar, so a worldwide ratio still cannot be trusted to catch a regional
 campaign — treat the reading as a global floor, not as a conflict detector.
 
 Source: GPSJam daily CSV (built on ADS-B Exchange). Keyless; the per-day file is
-dated, so we take the most recent available day.
+dated, so the most recent available day is used.
 """
 from datetime import datetime, timedelta, timezone
 

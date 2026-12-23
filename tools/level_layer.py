@@ -195,8 +195,8 @@ def last_seen():
     A state cannot clear if its component stops being served, and a stale open
     state reads exactly like a state still being watched. The Strait of Hormuz
     stopped appearing in PortWatch's panel on 2026-07-24 while its state was
-    open — so the report has to distinguish "still observed broken" from "we
-    stopped being able to look".
+    open — so the report has to distinguish "still observed broken" from
+    "observation stopped".
     """
     newest, per_component = "", {}
     for r in collect._read_rows(SOURCE):
