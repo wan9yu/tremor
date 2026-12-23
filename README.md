@@ -1,5 +1,7 @@
 # tremor
 
+[![gated by ratch](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/wan9yu/ratch/main/docs/badge/gated.json)](https://github.com/wan9yu/tremor/blob/main/ratch_checks.py)
+
 > A daily record of what each series measures and how today’s readings differ from their own recent records; the meaning stays open.
 
 中文：每日记录各条序列测量什么，以及今天的读数与各自近期记录相差多远；如何理解，仍由读者决定。
