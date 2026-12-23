@@ -184,3 +184,4 @@ date,raw_value,z_score,trembling,direction,source_note,obs_date,status
 2026-12-21,151,,0,,"Yahoo USDCNH 6.7101 − USDCNY 6.6950 (pips) [CNH 2026-12-20 22:30Z, CNY 2026-12-20 21:32Z, 57min apart] [session 2026-12-18] [sampled 22:30:04Z] [stale: observation already recorded]",2026-12-18,stale
 2026-12-22,25,-0.762,0,down,"Yahoo USDCNH 6.7080 − USDCNY 6.7055 (pips) [CNH 2026-12-21 22:30Z, CNY 2026-12-21 22:07Z, 22min apart] [session 2026-12-21] [sampled 22:30:06Z]",2026-12-21,scoring
 2026-12-23,32,-0.557,0,down,"Yahoo USDCNH 6.7092 − USDCNY 6.7060 (pips) [CNH 2026-12-22 22:30Z, CNY 2026-12-22 21:35Z, 55min apart] [session 2026-12-22] [sampled 22:30:07Z]",2026-12-22,scoring
+2026-12-24,38,-0.410,0,down,"Yahoo USDCNH 6.7073 − USDCNY 6.7035 (pips) [CNH 2026-12-23 22:30Z, CNY 2026-12-23 21:39Z, 50min apart] [session 2026-12-23] [sampled 22:30:06Z]",2026-12-23,scoring
