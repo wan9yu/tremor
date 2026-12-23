@@ -2,7 +2,7 @@
 
 tremor doesn't keep a fixed indicator set; it runs a **radar**. Indicators are
 chosen by data, never by gut feel, and the live instrument is always the best few
-we have.
+the record supports.
 
 **Two tiers:**
 
@@ -80,7 +80,7 @@ measurement error by definition.
 
 **Provisional-watch** (disposition added round 8): a source that is verified free+daily
 but whose ROLE is undecided is collected now — never counted — so its history accumulates
-while the decision is deferred. It is the honest home for "we're not sure yet": no gut-feel
+while the decision is deferred. It is the honest home for an undecided role: no gut-feel
 add, no premature reject. `polar_temp` is its first use.
 
 Per-line reliability/reach metrics are generated — see [radar-metrics.md](radar-metrics.md).

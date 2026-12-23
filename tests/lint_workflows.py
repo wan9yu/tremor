@@ -894,6 +894,28 @@ class TestCiHasTheGateLintSplit(unittest.TestCase):
         self.assertNotIn("pip install", self._job("lint"))
 
 
+class TestCiHasTheRatchJob(unittest.TestCase):
+    """ratch runs in its own pinned job, never in the lint tier or daily gate."""
+
+    def _job(self, name):
+        block = _job_block(support.read_text(_path("ci.yml")), name)
+        if block is None:
+            self.fail(f"ci.yml has no `{name}` job")
+        return block
+
+    def test_ratch_job_is_pinned_and_full_history(self):
+        block = self._job("ratch")
+        self.assertIn('python-version: "3.12"', block)
+        self.assertIn("fetch-depth: 0", block)
+        self.assertIn("pip install ratch==0.2.2", block)
+        self.assertIn("python -m ratch check --compact", block)
+
+    def test_ratch_is_not_in_the_gate_or_lint_jobs(self):
+        for name in ("gate", "lint"):
+            with self.subTest(job=name):
+                self.assertNotIn("ratch", self._job(name))
+
+
 class TestRequirementsFileMatchesEachWorkflowsTier(unittest.TestCase):
     """daily.yml and intraday.yml — the schedules that run every day — must
     install only the pinned runtime deps (requirements.txt), never the dev

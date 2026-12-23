@@ -23,7 +23,7 @@ jobs:
           python-version: "3.12"
           cache: pip
       - run: pip install -r requirements.txt
-      - run: python -c "import PIL, matplotlib; print('pillow', PIL.__version__)"
+      - run: python -c "import PIL, matplotlib; print(PIL.__version__)"
       - run: python -m unittest discover tests
       - run: node tests/render_smoke.js
 
@@ -47,3 +47,19 @@ jobs:
       # both interpreters locally. Treat exit 5 as a pass so an empty pattern
       # never fails the job; any other exit code still fails it.
       - run: python -m unittest discover tests -p "lint_*.py" || [ $? -eq 5 ]
+
+  # Generic hygiene gates from the pinned ratch CLI. A separate job: the lint
+  # tier stays stdlib-only and installs nothing, and the daily gate never
+  # depends on a third-party checker. ratch's no-ai-signatures scans history,
+  # so this checkout needs full depth.
+  ratch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install ratch==0.2.2
+      - run: python -m ratch check --compact
