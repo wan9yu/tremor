@@ -12,30 +12,30 @@ days into runs (module docstring). `mature` marks scored >= 60 — the tier-1 pr
 
 | line | tier | rows | read | dark | scored | span (yrs) | alarm days | benign | episodes | longest run | lag-1 | mature | last obs |
 |---|:--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|:--:|---|
-| flights | 1 | 187 | 172 | 15 | 162 | 0.48 | 5 | 0 | 5 | 1 | 0.359 | yes | 2026-12-25 |
-| credit_spread | 1 | 944 | 942 | 2 | 873 | 3.36 | 110 | 0 | 9 | 44 | 0.986 | yes | 2026-12-23 |
-| cnh_cny | 1 | 187 | 157 | 30 | 110 | 0.48 | 0 | 5 | 0 | 0 | 0.332 | yes | 2026-12-24 |
-| fed_srf_takeup | 1 | 1390 | 1388 | 2 | 1344 | 5.41 | 4 | 0 | 4 | 1 | 0.500 | yes | 2026-12-23 |
-| net_outages | 2 | 1790 | 1769 | 21 | 1759 | 4.88 | 61 | 0 | 40 | 7 | 0.331 | yes | 2026-12-23 |
-| net_bgp_withdrawal | 2 | 1780 | 1772 | 8 | 1763 | 4.87 | 146 | 0 | 39 | 16 | 0.602 | yes | 2026-12-23 |
-| gnss_interference | 2 | 1610 | 1609 | 1 | 1582 | 4.39 | 49 | 1 | 28 | 10 | 0.894 | yes | 2026-12-23 |
-| capital_premium | 2 | 187 | 187 | 0 | 177 | 0.48 | 5 | 1 | 3 | 3 | 0.854 | yes | 2026-12-25 |
-| grid_frequency | 2 | 187 | 187 | 0 | 177 | 0.48 | 3 | 0 | 3 | 1 | 0.054 | yes | 2026-12-25 |
-| chokepoint_breadth | 2 | 356 | 349 | 7 | 338 | 0.94 | 7 | 2 | 6 | 2 | 0.414 | yes | 2026-12-15 |
-| sofr_iorb_spread | 2 | 187 | 182 | 5 | 122 | 0.48 | 8 | 3 | 5 | 4 | 0.875 | yes | 2026-12-23 |
-| em_corp_oas | 2 | 944 | 939 | 5 | 872 | 3.36 | 72 | 5 | 10 | 26 | 0.994 | yes | 2026-12-23 |
-| port_throughput | 2 | 356 | 355 | 1 | 320 | 0.94 | 17 | 2 | 6 | 8 | 0.513 | yes | 2026-12-15 |
-| euro_hy_spread | 2 | 935 | 931 | 4 | 873 | 3.36 | 85 | 4 | 7 | 46 | 0.993 | yes | 2026-12-23 |
-| fx_parallel_premium | 2 | 156 | 156 | 0 | 104 | 0.4 | 3 | 5 | 1 | 3 | 0.925 | yes | 2026-12-24 |
-| hkma_aggr_balance | 2 | 251 | 216 | 35 | 172 | 0.77 | 0 | 17 | 0 | 0 | 0.277 | yes | 2026-12-24 |
-| tga_days_cash | 2 | 143 | 140 | 3 | 89 | 0.35 | 1 | 0 | 1 | 1 | 0.838 | yes | 2026-12-23 |
-| stablecoin_peg | 2 | 2259 | 2258 | 1 | 2244 | 6.18 | 3 | 0 | 2 | 2 | 0.430 | yes | 2026-12-23 |
-| gdelt | 2 | 169 | 169 | 0 | 144 | 0.43 | 0 | 1 | 0 | 0 | 0.809 | yes | 2026-12-23 |
-| gdelt_tone | 2 | 169 | 169 | 0 | 144 | 0.43 | 2 | 1 | 2 | 1 | 0.753 | yes | 2026-12-23 |
-| vix | 2 | 349 | 347 | 2 | 284 | 1.12 | 31 | 0 | 9 | 9 | 0.894 | yes | 2026-12-23 |
-| polar_temp | 2 | 2884 | 2884 | 0 | 2844 | 7.91 | 436 | 4 | 40 | 58 | 0.964 | yes | 2026-12-07 |
-| space_weather | 2 | 1612 | 1612 | 0 | 1589 | 4.39 | 36 | 4 | 25 | 4 | 0.446 | yes | 2026-12-23 |
-| control_daylength | 2 | 150 | 150 | 0 | 126 | 0.38 | 0 | 0 | 0 | 0 | 0.984 | yes | 2026-12-24 |
+| flights | 1 | 188 | 173 | 15 | 163 | 0.48 | 6 | 0 | 5 | 2 | 0.382 | yes | 2026-12-26 |
+| credit_spread | 1 | 945 | 943 | 2 | 873 | 3.36 | 110 | 0 | 9 | 44 | 0.986 | yes | 2026-12-23 |
+| cnh_cny | 1 | 188 | 158 | 30 | 110 | 0.48 | 0 | 5 | 0 | 0 | 0.332 | yes | 2026-12-26 |
+| fed_srf_takeup | 1 | 1391 | 1389 | 2 | 1345 | 5.41 | 4 | 0 | 4 | 1 | 0.500 | yes | 2026-12-24 |
+| net_outages | 2 | 1791 | 1770 | 21 | 1760 | 4.89 | 61 | 0 | 40 | 7 | 0.331 | yes | 2026-12-24 |
+| net_bgp_withdrawal | 2 | 1781 | 1773 | 8 | 1764 | 4.88 | 146 | 0 | 39 | 16 | 0.602 | yes | 2026-12-24 |
+| gnss_interference | 2 | 1611 | 1610 | 1 | 1583 | 4.39 | 49 | 1 | 28 | 10 | 0.894 | yes | 2026-12-24 |
+| capital_premium | 2 | 188 | 188 | 0 | 178 | 0.48 | 5 | 1 | 3 | 3 | 0.853 | yes | 2026-12-26 |
+| grid_frequency | 2 | 188 | 188 | 0 | 178 | 0.48 | 3 | 0 | 3 | 1 | 0.053 | yes | 2026-12-26 |
+| chokepoint_breadth | 2 | 357 | 350 | 7 | 339 | 0.95 | 7 | 2 | 6 | 2 | 0.416 | yes | 2026-12-16 |
+| sofr_iorb_spread | 2 | 188 | 183 | 5 | 122 | 0.48 | 8 | 3 | 5 | 4 | 0.876 | yes | 2026-12-23 |
+| em_corp_oas | 2 | 945 | 940 | 5 | 872 | 3.36 | 72 | 5 | 10 | 26 | 0.994 | yes | 2026-12-23 |
+| port_throughput | 2 | 357 | 356 | 1 | 321 | 0.95 | 17 | 2 | 6 | 8 | 0.513 | yes | 2026-12-16 |
+| euro_hy_spread | 2 | 936 | 932 | 4 | 873 | 3.36 | 85 | 4 | 7 | 46 | 0.993 | yes | 2026-12-23 |
+| fx_parallel_premium | 2 | 157 | 157 | 0 | 105 | 0.4 | 3 | 5 | 1 | 3 | 0.926 | yes | 2026-12-25 |
+| hkma_aggr_balance | 2 | 252 | 217 | 35 | 172 | 0.77 | 0 | 17 | 0 | 0 | 0.277 | yes | 2026-12-24 |
+| tga_days_cash | 2 | 144 | 141 | 3 | 89 | 0.35 | 1 | 0 | 1 | 1 | 0.839 | yes | 2026-12-23 |
+| stablecoin_peg | 2 | 2260 | 2259 | 1 | 2245 | 6.18 | 3 | 0 | 2 | 2 | 0.430 | yes | 2026-12-24 |
+| gdelt | 2 | 170 | 170 | 0 | 145 | 0.43 | 0 | 1 | 0 | 0 | 0.809 | yes | 2026-12-24 |
+| gdelt_tone | 2 | 170 | 170 | 0 | 145 | 0.43 | 2 | 1 | 2 | 1 | 0.756 | yes | 2026-12-24 |
+| vix | 2 | 350 | 348 | 2 | 284 | 1.12 | 31 | 0 | 9 | 9 | 0.894 | yes | 2026-12-23 |
+| polar_temp | 2 | 2885 | 2885 | 0 | 2844 | 7.91 | 436 | 4 | 40 | 58 | 0.965 | yes | 2026-12-07 |
+| space_weather | 2 | 1613 | 1613 | 0 | 1590 | 4.39 | 37 | 4 | 26 | 4 | 0.447 | yes | 2026-12-24 |
+| control_daylength | 2 | 151 | 151 | 0 | 127 | 0.38 | 0 | 0 | 0 | 0 | 0.984 | yes | 2026-12-25 |
 
 ## Pending reviews
 
@@ -45,9 +45,9 @@ item in radar.md's Pending block that carries a `[opened R.. · owner R.. · fir
 predicate that is now true while the item is still open — `pending.py --check`
 fails on it.
 
-- **flights fixed-hour re-review** — opened R26 · owner R36 · fires: rows_since(flights, 2026-12-16) >= 90 · rows_since(flights, 2026-12-16) = 10 / 90
+- **flights fixed-hour re-review** — opened R26 · owner R36 · fires: rows_since(flights, 2026-12-16) >= 90 · rows_since(flights, 2026-12-16) = 11 / 90
 - **cnh_cny post-guard reach re-measurement** — opened R33 · owner R40 · fires: rows_since(cnh_cny, 2026-07-27) >= 90 · rows_since(cnh_cny, 2026-07-27) = 85 / 90
 - **flights weekend guard — extend to Saturday?** — opened R23 · owner R40 · fires: manual · manual — never auto-fires
-- **level-layer → flights** — opened R23.1 · owner R40 · fires: date >= 2027-08-02 · date = 2026-12-25 / 2027-08-02
+- **level-layer → flights** — opened R23.1 · owner R40 · fires: date >= 2027-08-02 · date = 2026-12-26 / 2027-08-02
 - **usd_xccy_basis parking review** — opened R20 · owner R26 · fires: round >= 40 · round = 36 / 40
 - **sofr_iorb_spread promotion deferral** — opened R29 · owner R35 · fires: manual · manual — never auto-fires
