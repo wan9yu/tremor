@@ -45,5 +45,6 @@ CHECKS = [
         frameworks=("unittest",),
     ),
     _load("manifest_purity", "ManifestPurity")(),
-    _load("exemption_liveness", "ExemptionLiveness")(),
+    _load("exemption_liveness", "ExemptionLiveness")(check_scopes=True),
+    _load("plugin_registry", "PluginRegistry")(configured=True),
 ]
