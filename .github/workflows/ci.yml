@@ -61,5 +61,45 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
-      - run: pip install ratch==0.3.2
+      - run: pip install ratch==0.4.0a1
       - run: python -m ratch check --compact --require-checks
+
+      - name: Resolve base revision
+        id: base
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            base="${{ github.event.pull_request.base.sha }}"
+          else
+            base="${{ github.event.before }}"
+          fi
+          zero=0000000000000000000000000000000000000000
+          if [ -z "$base" ] || [ "$base" = "$zero" ]; then
+            base="$(git rev-parse HEAD~1)"
+          fi
+          echo "sha=$base" >> "$GITHUB_OUTPUT"
+
+      - name: Gate-integrity against the base revision
+        env:
+          BASE: ${{ steps.base.outputs.sha }}
+        run: |
+          if ! git grep -q "GateIntegrity" "$BASE" -- ratch_checks.py \
+            2>/dev/null || ! git grep -q "ExemptionGrowth" "$BASE" \
+            -- ratch_checks.py 2>/dev/null; then
+            echo "base manifest predates the 0.4.0 meta checks; skipping"
+            exit 0
+          fi
+          python -m ratch check --rules-from "$BASE" \
+            --only gate-integrity --only exemption-growth --require-checks
+
+      - name: Advisory full base-rule replay
+        continue-on-error: true
+        env:
+          BASE: ${{ steps.base.outputs.sha }}
+        run: |
+          if ! git grep -q "GateIntegrity" "$BASE" -- ratch_checks.py \
+            2>/dev/null || ! git grep -q "ExemptionGrowth" "$BASE" \
+            -- ratch_checks.py 2>/dev/null; then
+            echo "base manifest predates the 0.4.0 meta checks; skipping"
+            exit 0
+          fi
+          python -m ratch check --rules-from "$BASE" --compact

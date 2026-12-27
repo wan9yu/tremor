@@ -13,6 +13,9 @@ def _load(module, name):
     return getattr(importlib.import_module("ratch.checks." + module), name)
 
 
+GATE_ANCHOR = "42e237c9c6e7bc21dc9b12850cfb6feca79b51d0"
+
+
 CHECKS = [
     _load("forbidden_literal", "NoForbiddenLiteral")(
         patterns=("cl[a]ude",),
@@ -47,4 +50,6 @@ CHECKS = [
     _load("manifest_purity", "ManifestPurity")(),
     _load("exemption_liveness", "ExemptionLiveness")(check_scopes=True),
     _load("plugin_registry", "PluginRegistry")(configured=True),
+    _load("gate_integrity", "GateIntegrity")(anchor=GATE_ANCHOR),
+    _load("exemption_growth", "ExemptionGrowth")(anchor=GATE_ANCHOR),
 ]

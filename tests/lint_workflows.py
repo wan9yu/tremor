@@ -907,8 +907,11 @@ class TestCiHasTheRatchJob(unittest.TestCase):
         block = self._job("ratch")
         self.assertIn('python-version: "3.12"', block)
         self.assertIn("fetch-depth: 0", block)
-        self.assertIn("pip install ratch==0.3.2", block)
+        self.assertIn("pip install ratch==0.4.0a1", block)
         self.assertIn("python -m ratch check --compact --require-checks", block)
+        self.assertIn("python -m ratch check --rules-from", block)
+        self.assertIn("--only gate-integrity --only exemption-growth --require-checks", block)
+        self.assertIn("python -m ratch check --rules-from \"$BASE\" --compact", block)
 
     def test_ratch_is_not_in_the_gate_or_lint_jobs(self):
         for name in ("gate", "lint"):
