@@ -157,3 +157,4 @@ date,raw_value,z_score,trembling,direction,source_note,obs_date,status
 2026-12-25,3.021,1.498,0,up,dolarapi blue 1705 / oficial 1655 = +3.0% premium [sampled 22:30:44Z],2026-12-24,scoring
 2026-12-26,3.021,1.498,0,up,dolarapi blue 1705 / oficial 1655 = +3.0% premium [sampled 22:30:41Z],2026-12-25,scoring
 2026-12-27,3.021,,0,,dolarapi blue 1705 / oficial 1655 = +3.0% premium [weekend stamp 2026-12-26 -> 2026-12-25] [sampled 22:31:10Z] [stale: observation already recorded],2026-12-25,stale
+2026-12-28,3.021,,0,,dolarapi blue 1705 / oficial 1655 = +3.0% premium [weekend stamp 2026-12-27 -> 2026-12-25] [sampled 22:31:43Z] [stale: observation already recorded],2026-12-25,stale
