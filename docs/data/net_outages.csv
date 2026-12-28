@@ -1791,3 +1791,4 @@ date,raw_value,z_score,trembling,direction,source_note,obs_date,status
 2026-12-25,1,-0.469,0,down,IODA 1 countries with ping-slash24 outages (24h to 2026-12-23 22:00Z) [Tunisia] [sampled 22:30:04Z],2026-12-23,scoring
 2026-12-26,1,-0.469,0,down,IODA 1 countries with ping-slash24 outages (24h to 2026-12-24 22:00Z) [Montenegro] [sampled 22:30:06Z],2026-12-24,scoring
 2026-12-27,0,-0.938,0,down,IODA 0 countries with ping-slash24 outages (24h to 2026-12-25 22:00Z) [sampled 22:30:04Z],2026-12-25,scoring
+2026-12-28,0,-0.938,0,down,IODA 0 countries with ping-slash24 outages (24h to 2026-12-26 22:00Z) [sampled 22:30:06Z],2026-12-26,scoring

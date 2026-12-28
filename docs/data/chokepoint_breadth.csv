@@ -357,3 +357,4 @@ date,raw_value,z_score,trembling,direction,source_note,obs_date,status
 2026-12-25,1770,-0.577,0,down,"IMF PortWatch 28 chokepoints, total transits 2026-12-15 [sampled 22:30:29Z]",2026-12-15,scoring
 2026-12-26,1792,-0.292,0,down,"IMF PortWatch 28 chokepoints, total transits 2026-12-16 [sampled 22:30:25Z]",2026-12-16,scoring
 2026-12-27,1684,-1.661,0,down,"IMF PortWatch 28 chokepoints, total transits 2026-12-17 [sampled 22:30:54Z]",2026-12-17,scoring
+2026-12-28,1781,-0.395,0,down,"IMF PortWatch 28 chokepoints, total transits 2026-12-18 [sampled 22:31:28Z]",2026-12-18,scoring
