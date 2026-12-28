@@ -1365,7 +1365,7 @@ US East was adsb.lol-only on both days and again on 12-27, when it read a normal
 is not a provider-outage signature. Calendar: 12-25 is Christmas Day and 12-26 Boxing Day, a known
 low-traffic period.
 
-**Verdict: benign harbour/seasonal low, not an artifact and not adjudicated as world disorder.**
+**Verdict: benign seasonal holiday low, not an artifact and not adjudicated as world disorder.**
 The pattern is a real multi-region decline followed by an immediate recovery, not a sample-hour
 shift (both samples 22:30:00Z) and not a single-provider collapse. No independent flight-schedule
 attribution was performed and no cited disruption event is claimed. `data/annotations.csv` gains

@@ -77,6 +77,9 @@ def snapshot_dark(line, day, data_dir):
     The sample-hour guard writes ``no reading: sampled ...`` before scoring,
     and a weekend row then lands as ``closed`` rather than ``dark``. The note
     is checked too so that refusal cannot hide behind the weekend label.
+    A stale-quote dark (``yuan spread not comparable: legs quoted ...``) is
+    deliberately still reported as dark here: the monitor keeps every recorded
+    dark visible even though the dashboard names this subclass apart.
     """
     rows = _rows(os.path.join(data_dir, line + ".csv"))
     for row in rows:

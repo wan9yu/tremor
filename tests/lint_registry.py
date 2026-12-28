@@ -416,7 +416,7 @@ class TestTier2WatchlistGroupsBindToRadarTierTable(unittest.TestCase):
             ident = re.sub(r'^—\s*', '', cell).strip("*`").strip()
             if not marked:
                 expected[ident] = "watch"
-            elif "control" in ident.lower():
+            elif ident.lower().startswith("control"):
                 expected[ident] = "control"
             else:
                 expected[ident] = "context"

@@ -337,6 +337,6 @@ jobs:
         run: |
           msg="attempt: event=${{ github.event_name }}"
           msg="$msg decision=$DECISION row=$ROW_DATE"
-          msg="$msg exists=${ROW_EXISTS:-0} committed=${ROW_COMMITTED:-0}"
+          msg="$msg recheck=${ROW_EXISTS:-0} committed=${ROW_COMMITTED:-0}"
           printf '%s utc=%s\n' "$msg" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
             >> "$GITHUB_STEP_SUMMARY"

@@ -30,7 +30,7 @@ function el(id) {
   const node = {
     id, _html: "", _text: "", hidden: false, className: "", dataset: {},
     style: { setProperty() {}, removeProperty() {}, getPropertyValue: () => "" }, classList: { add() {}, remove() {}, toggle() {} },
-    appendChild(child) { appendedNodes.push(child); return child; },
+    appendChild(child) { appendedNodes.push(child); (this._children = this._children || []).push(child); return child; },
     setAttribute(k, v) { this["attr:" + k] = String(v); },
     getAttribute(k) { return this["attr:" + k]; }, removeAttribute() {}, scrollIntoView() {},
     addEventListener() {}, getContext: () => ({}),
@@ -347,6 +347,27 @@ function buildStaleQuoteFixtureData() {
   };
   const summary = [{ date: RUNTIME_TODAY, trembling_count: "0", dark_count: "1", blind_count: "0" }];
   return { summary, dates: [RUNTIME_TODAY], lines, annotations: [], annoMap: new Map(), stuck: [] };
+}
+// Edge fixtures for the stale-quote class: (a) the missing-quote-time note
+// carries the same broad prefix but is NOT a stale-quote class; (b) a closed
+// weekend row can carry the stale prefix too and must not be treated as a
+// stale-quote dark.
+function buildCnhEdgeFixtureData(cnhRow, darkCount) {
+  const lines = {
+    flights: [fixtureRow({ date: RUNTIME_TODAY, raw_value: "1600", z_score: "0.2", direction: "up" })],
+    credit_spread: [fixtureRow({ date: RUNTIME_TODAY, raw_value: "3.0", z_score: "0.2", direction: "up" })],
+    cnh_cny: [cnhRow],
+    fed_srf_takeup: [fixtureRow({ date: RUNTIME_TODAY, raw_value: "0", z_score: "0.1", direction: "up" })],
+  };
+  const summary = [{ date: RUNTIME_TODAY, trembling_count: "0", dark_count: String(darkCount), blind_count: "0" }];
+  return { summary, dates: [RUNTIME_TODAY], lines, annotations: [], annoMap: new Map(), stuck: [] };
+}
+function buildClosedStaleFixtureData() {
+  const base = buildCnhEdgeFixtureData(fixtureRow({ date: RUNTIME_TODAY, status: "closed",
+    source_note: "yuan spread not comparable: legs quoted 61.5h apart" }), 1);
+  base.lines.flights = [fixtureRow({ date: RUNTIME_TODAY, status: "dark",
+    source_note: "fixture: dark (ADS-B feed down)" })];
+  return base;
 }
 // Mixed stale-quote dark + source-failure dark: the banner counts only the
 // real failure (1 of the 3 lines that could answer), and names only flights.
@@ -1060,6 +1081,47 @@ function buildHeadlineFixtureData() {
     } catch (e) { errors.push(`stalealarm render(${lang}): ${e.stack || e}`); }
   }
 
+  // T31 edges: no-quote-time stays NO READING; closed+stale does not swallow
+  // a real source-failure dark in the banner.
+  for (const lang of ["en", "zh"]) {
+    global.document.cookie = "tremor_lang=" + lang;
+    setDATA(buildCnhEdgeFixtureData(fixtureRow({ date: RUNTIME_TODAY, status: "dark",
+      source_note: "yuan spread not comparable: Yahoo gave no quote time" }), 1));
+    appendedNodes = [];
+    try {
+      render();
+      const Tl = T[lang];
+      const text = appendedNodes.map(n => (n._text || "") + (n._html || "")).join("\n");
+      if (text.includes(Tl.staleQuote)) {
+        errors.push(`stalequote-edge(${lang}): no-quote-time must not render staleQuote`);
+      }
+      if (!text.includes(Tl.nodata)) {
+        errors.push(`stalequote-edge(${lang}): no-quote-time should render NO READING`);
+      }
+      if (el("sysstatus").className !== "sysstatus warn") {
+        errors.push(`stalequote-edge(${lang}): expected warn for a real dark, got "${el("sysstatus").className}"`);
+      }
+    } catch (e) { errors.push(`stalequote-edge render(${lang}): ${e.stack || e}`); }
+  }
+  for (const lang of ["en", "zh"]) {
+    global.document.cookie = "tremor_lang=" + lang;
+    setDATA(buildClosedStaleFixtureData());
+    appendedNodes = [];
+    try {
+      render();
+      const Tl = T[lang];
+      const st = el("sysstatus");
+      const flightsDomain = LINES.find(l => l.id === "flights").domain[lang];
+      if (st.className !== "sysstatus warn" || !st.innerHTML.includes(Tl.warnB(flightsDomain))) {
+        errors.push(`stalequote-closed(${lang}): real dark not reported: ${st.innerHTML}`);
+      }
+      const text = appendedNodes.map(n => (n._text || "") + (n._html || "")).join("\n");
+      if (text.includes(Tl.staleQuote)) {
+        errors.push(`stalequote-closed(${lang}): closed row must not render staleQuote`);
+      }
+    } catch (e) { errors.push(`stalequote-closed render(${lang}): ${e.stack || e}`); }
+  }
+
   // T32: the tier-2 watchlist is grouped into watch / context / control
   // headings in that order; every tier-2 line has a valid group and lands in
   // its own group's row.
@@ -1070,10 +1132,11 @@ function buildHeadlineFixtureData() {
     try {
       render();
       sweepForBadValues("watchgroups-" + lang);
-      const Tl = T[lang];
       const tiers2 = LINES.filter(L => (L.tier || 1) === 2);
       const groupKeys = ["watch", "context", "control"];
-      const labelByGroup = { watch: Tl.watchGroup, context: Tl.contextGroup, control: Tl.controlGroup };
+      const labelByGroup = lang === "en"
+        ? { watch: "Watch — collected, not counted", context: "Context — background and contrast", control: "Control — pipeline canary" }
+        : { watch: "观察 — 每日采集，不计数", context: "背景 — 背景与对照", control: "对照 — 管道金丝雀" };
       const headings = appendedNodes.filter(n => n.className === "wl-group");
       if (headings.map(h => h.dataset.group).join(",") !== groupKeys.join(",")) {
         errors.push(`watchgroups(${lang}): headings are ${headings.map(h => h.dataset.group).join(",")}`);
@@ -1084,17 +1147,27 @@ function buildHeadlineFixtureData() {
           errors.push(`watchgroups(${lang}): heading ${key} is ${JSON.stringify(h && h.textContent)}`);
         }
       }
+      const rowsByGroup = {};
+      for (const key of groupKeys) {
+        const row = appendedNodes.find(n => n.className === "wl-row" && n.dataset.group === key);
+        if (!row) {
+          errors.push(`watchgroups(${lang}): no wl-row for ${key}`);
+        } else {
+          rowsByGroup[key] = row._children || [];
+        }
+      }
       const items = appendedNodes.filter(n => String(n.className || "").startsWith("wl-item"));
       for (const L of tiers2) {
         if (!["watch", "context", "control"].includes(L.group)) {
           errors.push(`watchgroups(${lang}): tier-2 ${L.id} has no valid group: ${JSON.stringify(L.group)}`);
           continue;
         }
-        const item = items.find(n => String(n._html || "").includes(L.label[lang]));
-        if (!item) {
-          errors.push(`watchgroups(${lang}): no watchlist item rendered for ${L.id}`);
-        } else if (item.dataset.group !== L.group) {
-          errors.push(`watchgroups(${lang}): ${L.id} rendered under ${item.dataset.group}, expected ${L.group}`);
+        const inRow = (rowsByGroup[L.group] || []).find(n => String(n.className || "").startsWith("wl-item")
+          && String(n._html || "").includes(L.label[lang]));
+        if (!inRow) {
+          errors.push(`watchgroups(${lang}): ${L.id} missing under its ${L.group} row`);
+        } else if (inRow.dataset.group !== L.group) {
+          errors.push(`watchgroups(${lang}): ${L.id} has dataset ${inRow.dataset.group}, expected ${L.group}`);
         }
       }
       if (items.length !== tiers2.length) {

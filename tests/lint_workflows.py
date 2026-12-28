@@ -761,8 +761,8 @@ class TestDailyRelayWiringIsBound(unittest.TestCase):
         block = steps[self._SUMMARY]
         self.assertRegex(block, r"(?m)^\s+if:\s*always\(\)\s*$",
                          "the summary must record every attempt, including exits")
-        self.assertIn('>> "$GITHUB_STEP_SUMMARY"', block)
-        for needle in ("decision=", "row=", "exists=", "committed=",
+        self.assertEqual(block.count('>> "$GITHUB_STEP_SUMMARY"'), 1)
+        for needle in ("event=", "decision=", "row=", "recheck=", "committed=",
                        "ROW_EXISTS:-0", "ROW_COMMITTED:-0"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, block)
@@ -770,7 +770,7 @@ class TestDailyRelayWiringIsBound(unittest.TestCase):
         for banned in ("git ", "gh ", "curl", "python "):
             with self.subTest(banned=banned):
                 self.assertNotIn(banned, block)
-        self.assertNotIn(">>", block.replace('>> "$GITHUB_STEP_SUMMARY"', ""))
+        self.assertNotIn(">", block.replace('>> "$GITHUB_STEP_SUMMARY"', "", 1))
 
     def test_it_shows_upcoming_pending_reviews(self):
         steps = self._steps()
