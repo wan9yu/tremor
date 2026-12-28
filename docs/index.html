@@ -89,6 +89,8 @@
   .rangetoggle button.on{background:var(--line);color:var(--ink)}
   .watchlist{color:var(--muted);font-size:12px;margin:14px 2px 0;line-height:1.7}
   .watchlist b{color:#9aa1ad;font-weight:600}
+  .watchlist .wl-group{color:#8a909c;font-size:11px;text-transform:uppercase;letter-spacing:.5px;margin:6px 0 1px}
+  .watchlist .wl-row{margin:0 0 2px}
   .watchlist .dot{display:inline-block;width:7px;height:7px;border-radius:999px;background:#5b616d;margin-right:5px;vertical-align:middle}
   .watchlist .days{opacity:.7}
   .wl-item{cursor:pointer;white-space:nowrap;display:inline-block;margin:0 14px 4px 0}
@@ -227,6 +229,7 @@ const LINES = [
       en:"Daily ICE BofA US High Yield option-adjusted spread for US high-yield bonds, on the latest available business date; unit: percentage points (pp).",
       zh:"美国高收益债的 ICE BofA US High Yield 期权调整利差，按最新可得的交易日记录；单位：百分点（pp）。"} },
   { id:"capital_premium", color:"#c678dd", declared_dir:"up", tier:2,
+    group:"watch",
     unit:{en:"%",zh:"%"},
     domain:{en:"Capital controls",zh:"资本管制"},
     label:{en:"Korea BTC premium",zh:"韩国比特币溢价"},
@@ -235,6 +238,7 @@ const LINES = [
       en:"Once-daily snapshot: the Korean BTC price in KRW converted at the USD/KRW reference rate, divided by Coinbase BTC/USD, minus one; unit: percent.",
       zh:"每日一次快照：韩国市场的韩元 BTC 价格按 USD/KRW 参考汇率折成美元，再除以 Coinbase BTC/USD 并减一；单位：百分比。"} },
   { id:"grid_frequency", color:"#3fb27f", declared_dir:"up", tier:2,
+    group:"watch",
     unit:{en:"mHz",zh:"mHz"},
     domain:{en:"Infrastructure",zh:"基础设施"},
     label:{en:"Grid freq. max |dev|",zh:"电网频率最大偏离"},
@@ -252,6 +256,7 @@ const LINES = [
       en:"Daily simultaneous USDCNH and USDCNY quotes near 22:30 UTC; offshore minus onshore yuan spread; unit: pips (0.0001 yuan per USD).",
       zh:"每日约 22:30 UTC 同时读取 USDCNH 与 USDCNY 报价；离岸减在岸人民币价差；单位：点（每美元 0.0001 元）。"} },
   { id:"gdelt", color:"#6f7686", declared_dir:"up", tier:2,
+    group:"context",
     unit:{en:"%",zh:"%"},
     domain:{en:"Conflict events (global)",zh:"冲突事件（全球）"},
     label:{en:"Global conflict-event share",zh:"全球冲突事件占比"},
@@ -260,6 +265,7 @@ const LINES = [
       en:"Share of GDELT QuadClass 4 events among event-coded items across the full previous UTC day, aggregated from about 96 quarter-hour files; unit: percent.",
       zh:"前一完整 UTC 日的 GDELT 事件编码条目中，QuadClass 4 所占比例；汇总约 96 个 15 分钟文件；单位：百分比。"} },
   { id:"gdelt_tone", color:"#9b8ec4", declared_dir:"down", tier:2,
+    group:"context",
     unit:{en:"tone",zh:"tone"},
     domain:{en:"Feel (news tone)",zh:"感觉（新闻情绪）"},
     label:{en:"Global news tone",zh:"全球新闻情绪"},
@@ -268,6 +274,7 @@ const LINES = [
       en:"Mean GDELT AvgTone across news-coded events for the full previous UTC day; unit: GDELT tone units.",
       zh:"前一完整 UTC 日新闻编码事件的 GDELT AvgTone 均值；单位：GDELT 情绪值。"} },
   { id:"vix", color:"#d98fb0", declared_dir:"up", tier:2,
+    group:"context",
     unit:{en:"index",zh:"点"},
     domain:{en:"Feel (priced fear)",zh:"感觉（恐惧定价）"},
     label:{en:"VIX (fear priced)",zh:"VIX（恐惧定价）"},
@@ -276,6 +283,7 @@ const LINES = [
       en:"CBOE VIX daily closing index, as published by FRED for the latest available business date; unit: index points.",
       zh:"FRED 发布的最新交易日 CBOE VIX 收盘指数；单位：指数点。"} },
   { id:"chokepoint_breadth", color:"#d98a5b", declared_dir:"down", tier:2,
+    group:"watch",
     unit:{en:"vessels",zh:"艘"},
     domain:{en:"Trade (global)",zh:"贸易（全球）"},
     label:{en:"Chokepoint vessel transits",zh:"海上咽喉点航运量"},
@@ -284,6 +292,7 @@ const LINES = [
       en:"Daily total vessel transits across IMF PortWatch's 28 maritime chokepoints, for the latest available observation (about 10 days behind publication); unit: vessels.",
       zh:"IMF PortWatch 记录的 28 个海上咽喉点每日船舶通行总数，取最新可得观测（发布约滞后 10 天）；单位：艘。"} },
   { id:"gnss_interference", color:"#56b6c2", declared_dir:"up", tier:2,
+    group:"watch",
     unit:{en:"%",zh:"%"},
     domain:{en:"Navigation (global)",zh:"导航（全球）"},
     label:{en:"GPS interference",zh:"GPS 干扰"},
@@ -292,6 +301,7 @@ const LINES = [
       en:"Aircraft reporting bad GPS among tracked aircraft in all cells of the latest available GPSJam daily file; unit: percent.",
       zh:"最新可得 GPSJam 日文件中，所有网格内报告 GPS 异常的飞机占被追踪飞机的比例；单位：百分比。"} },
   { id:"sofr_iorb_spread", color:"#c9a227", declared_dir:"up", tier:2,
+    group:"watch",
     unit:{en:"bps",zh:"基点"},
     domain:{en:"Financial plumbing (US→global)",zh:"金融管道（美国→全球）"},
     label:{en:"SOFR − IORB spread",zh:"SOFR−IORB 利差"},
@@ -300,6 +310,7 @@ const LINES = [
       en:"SOFR minus IORB on the latest date both FRED series report, recorded on business days; unit: basis points (bps).",
       zh:"FRED 的 SOFR 与 IORB 两个序列在同一最新报告日的差值，按交易日记录；单位：基点（bps）。"} },
   { id:"em_corp_oas", color:"#b5651d", declared_dir:"up", tier:2,
+    group:"watch",
     unit:{en:"pp",zh:"个百分点"},
     domain:{en:"EM financial (global)",zh:"新兴市场金融（全球）"},
     label:{en:"EM corporate credit spread",zh:"新兴市场企业债利差"},
@@ -308,6 +319,7 @@ const LINES = [
       en:"ICE BofA Emerging Markets Corporate option-adjusted spread for emerging-market corporate bonds, latest available business date; unit: percentage points (pp).",
       zh:"新兴市场企业债的 ICE BofA Emerging Markets Corporate 期权调整利差，取最新可得交易日；单位：百分点（pp）。"} },
   { id:"port_throughput", color:"#cd853f", declared_dir:"down", tier:2,
+    group:"watch",
     unit:{en:"port calls",zh:"靠港次数"},
     domain:{en:"Trade (global)",zh:"贸易（全球）"},
     label:{en:"Global port calls",zh:"全球港口靠港量"},
@@ -316,6 +328,7 @@ const LINES = [
       en:"Daily PortWatch port calls across 2,065 ports worldwide, for the latest available observation; unit: port calls.",
       zh:"PortWatch 覆盖全球 2,065 个港口的每日靠港次数，取最新可得观测；单位：次。"} },
   { id:"net_outages", color:"#8fbf6f", declared_dir:"up", tier:2,
+    group:"watch",
     watches:{en:"country-level internet reachability, worldwide",zh:"全球范围的国家级互联网可达性"},
     unit:{en:"countries",zh:"国"},
     domain:{en:"Communications (global)",zh:"通信（全球）"},
@@ -325,6 +338,7 @@ const LINES = [
       en:"Countries with an IODA ping-slash24 outage detection in the completed 24-hour window ending at 22:00 UTC, recorded once daily with about a one-day settle lag; unit: countries.",
       zh:"IODA ping-slash24 在截至 22:00 UTC 的完整 24 小时观测窗内检出的国家数，每日记录一次，结算约滞后一天；单位：个国家。"} },
   { id:"net_bgp_withdrawal", color:"#4fb0a5", declared_dir:"down", tier:2,
+    group:"watch",
     watches:{en:"country-level BGP route announcement, worldwide",zh:"全球范围的国家级 BGP 路由通告"},
     unit:{en:"fraction",zh:"比值"},
     domain:{en:"Communications (global) — route withdrawal",zh:"通信（全球）— 路由撤回"},
@@ -334,6 +348,7 @@ const LINES = [
       en:"For each of 153 countries, the day's minimum visible-/24 route count divided by that country's preceding 28-day rolling-median baseline; the lowest fraction is recorded daily for a completed UTC day; unit: fraction.",
       zh:"对 153 个国家，分别以当天最低可见 /24 路由数除以该国此前 28 天滚动中位基线；每日记录完整 UTC 日中最低的比值；单位：比值。"} },
   { id:"euro_hy_spread", color:"#a3be8c", declared_dir:"up", tier:2,
+    group:"watch",
     unit:{en:"pp",zh:"个百分点"},
     domain:{en:"European financial",zh:"欧洲金融"},
     label:{en:"Euro HY credit spread (OAS)",zh:"欧元高收益债信用利差 (OAS)"},
@@ -342,6 +357,7 @@ const LINES = [
       en:"ICE BofA Euro High Yield option-adjusted spread for European high-yield bonds, latest available business date; unit: percentage points (pp).",
       zh:"欧洲高收益债的 ICE BofA Euro High Yield 期权调整利差，取最新可得交易日；单位：百分点（pp）。"} },
   { id:"fx_parallel_premium", color:"#d08770", declared_dir:"up", tier:2,
+    group:"watch",
     unit:{en:"%",zh:"%"},
     domain:{en:"Capital controls (Argentina)",zh:"资本管制（阿根廷）"},
     label:{en:"Argentina blue-vs-official premium",zh:"阿根廷平行汇率溢价"},
@@ -350,6 +366,7 @@ const LINES = [
       en:"Once-daily Argentine blue-market sell rate divided by the official sell rate, minus one; weekend quote dates map to the Friday session; unit: percent.",
       zh:"每日一次记录阿根廷平行市场卖出价除以官方卖出价再减一；周末报价日期归回周五交易日；单位：百分比。"} },
   { id:"hkma_aggr_balance", color:"#5e81ac", declared_dir:"down", tier:2,
+    group:"watch",
     unit:{en:"HK$m",zh:"百万港元"},
     domain:{en:"Currency peg (Hong Kong)",zh:"联系汇率（香港）"},
     label:{en:"HKMA aggregate balance",zh:"香港金管局总结余"},
@@ -358,6 +375,7 @@ const LINES = [
       en:"Hong Kong banking system closing aggregate balance from the HKMA daily interbank-liquidity figures, published about one business day later; unit: HK$ millions.",
       zh:"香港金管局每日银行间流动性数据中的银行体系收盘总结余，约滞后一个交易日发布；单位：百万港元。"} },
   { id:"polar_temp", color:"#88c0d0", declared_dir:"up", tier:2,
+    group:"context",
     unit:{en:"°C",zh:"°C"},
     domain:{en:"Planetary context",zh:"行星背景"},
     label:{en:"Arctic 80N temp anomaly",zh:"北极 80N 温度距平"},
@@ -366,6 +384,7 @@ const LINES = [
       en:"DMI daily mean air temperature north of 80°N minus the 1958–2002 day-of-year normal; unit: degrees Celsius.",
       zh:"DMI 每日记录的北纬 80° 以北平均气温，减去 1958–2002 年同日序常值；单位：摄氏度。"} },
   { id:"space_weather", color:"#ebcb8b", declared_dir:"up", tier:2,
+    group:"context",
     unit:{en:"Kp",zh:"Kp"},
     domain:{en:"Space weather (confounder)",zh:"太空天气（混淆项）"},
     label:{en:"Geomagnetic storm — daily max Kp",zh:"地磁暴 —— 当日最大 Kp"},
@@ -374,6 +393,7 @@ const LINES = [
       en:"Maximum planetary Kp across the 3-hour readings of the latest complete UTC day; unit: Kp index points, reported in thirds.",
       zh:"最新完整 UTC 日内每 3 小时 Kp 观测值的最大值；单位：Kp 指数点，按三分之一刻度报告。"} },
   { id:"tga_days_cash", color:"#bf616a", declared_dir:"down", tier:2,
+    group:"watch",
     unit:{en:"days",zh:"天"},
     domain:{en:"Fiscal plumbing (US)",zh:"财政管道（美国）"},
     label:{en:"US Treasury cash buffer",zh:"美国财政部现金缓冲"},
@@ -382,6 +402,7 @@ const LINES = [
       en:"Daily closing US Treasury General Account balance divided by mean daily withdrawals over the preceding 20 business days; unit: days of withdrawals.",
       zh:"每日美国财政部一般账户收盘余额除以前 20 个交易日的日均提款额；单位：可支应提款的天数。"} },
   { id:"stablecoin_peg", color:"#8fbcbb", declared_dir:"up", tier:2,
+    group:"watch",
     unit:{en:"bp",zh:"个基点"},
     domain:{en:"Crypto dollar peg (global)",zh:"加密美元锚（全球）"},
     label:{en:"Stablecoin depeg — worst of USDC/USDT",zh:"稳定币脱锚 —— USDC/USDT 取其重"},
@@ -399,6 +420,7 @@ const LINES = [
       en:"Total amount accepted across the day's completed Fed Standing Repo Facility operations, latest completed operation date; unit: $ millions.",
       zh:"美联储常备回购便利在最近一个完整操作日各次操作的接受总额；单位：百万美元。"} },
   { id:"control_daylength", color:"#4c566a", declared_dir:"up", tier:2,
+    group:"control",
     unit:{en:"s",zh:"秒"},
     domain:{en:"Control (no world in it)",zh:"对照（不含世界）"},
     label:{en:"Day length at Greenwich",zh:"格林尼治昼长"},
@@ -427,6 +449,9 @@ const T = {
     manyDark:(n,m,names)=>n+" of "+m+" lines have no reading today: "+names+".",
     noRecord:"No daily record is available yet.",
     watchTitle:"Other daily records",
+    watchGroup:"Watch — collected, not counted",
+    contextGroup:"Context — background and contrast",
+    controlGroup:"Control — pipeline canary",
     watchDays:n=>n+(n===1?" recorded day":" recorded days"),
     disruption:(d,g)=>"No successful collection has been recorded since "+d+" ("+g+" days). This page may not include newer data.",
     nodata:"NO READING", lateSample:"LATE SAMPLE", staleQuote:"QUOTE STALE", more:"Open reading details ›",
@@ -485,6 +510,9 @@ const T = {
     manyDark:(n,m,names)=>m+" 条线中有 "+n+" 条今天没有读数："+names+"。",
     noRecord:"每日记录尚未生成。",
     watchTitle:"其他每日记录",
+    watchGroup:"观察 — 每日采集，不计数",
+    contextGroup:"背景 — 背景与对照",
+    controlGroup:"对照 — 管道金丝雀",
     watchDays:n=>"已有 "+n+" 天记录",
     disruption:(d,g)=>"自 "+d+" 起已有 "+g+" 天没有成功采集记录。本页可能尚未包含较新的数据。",
     nodata:"无读数", lateSample:"迟到采样", staleQuote:"报价陈旧", more:"查看读数详情 ›",
@@ -989,25 +1017,33 @@ function render(){
   setMarkup(wl,""); wl.hidden=!TIER2.length;
   if(TIER2.length){
     const b=document.createElement("b"); b.textContent=T[lang].watchTitle; b.style.display="block"; b.style.marginBottom="4px"; wl.appendChild(b);
-    for(const L of TIER2){
-      const rows=lines[L.id]||[];
-      const days=rows.filter(r=>r.raw_value!=="").length;
-      // Say when a line cannot score. A watchlist entry that is silently unable
-      // to judge its own reading is indistinguishable from one that is calm.
-      const r=rows.slice(-1)[0]||{};
-      const stTxt=(T[lang].statusLabel||{})[r.status];
-      const blind=isBlind(r);
-      // A tier-2 line stuck GAP_RUN_LOUD+ collections deep in a GAP_STATUSES
-      // status (today: dark) has no reading at all, and used to render exactly
-      // like a calm one — nothing in the item marked it. This is the one place
-      // that unreachable "dark":"NO DATA" statusLabel entry gets read.
-      const gap=gapRunLength(rows)>=GAP_RUN_LOUD;
-      const item=document.createElement("span"); item.className="wl-item"+(gap?" wl-gap":"");
-      setMarkup(item,`<span class="dot"></span>${L.label[lang]} <span class="days">(${T[lang].watchDays(days)})`
-        + (gap?` <span class="wl-gap">${stTxt||T[lang].nodata}</span>`
-           : (blind&&stTxt?` <span class="wl-blind">${stTxt}</span>`:""))+` ›</span>`);
-      item.onclick=()=>openTier2Modal(L,lang);
-      wl.appendChild(item);
+    const groups=[["watch","watchGroup"],["context","contextGroup"],["control","controlGroup"]];
+    for(const [key,labelKey] of groups){
+      const members=TIER2.filter(L=>(L.group||"watch")===key);
+      if(!members.length) continue;
+      const heading=document.createElement("div"); heading.className="wl-group"; heading.dataset.group=key;
+      heading.textContent=T[lang][labelKey]; wl.appendChild(heading);
+      const row=document.createElement("div"); row.className="wl-row"; row.dataset.group=key; wl.appendChild(row);
+      for(const L of members){
+        const rows=lines[L.id]||[];
+        const days=rows.filter(r=>r.raw_value!=="").length;
+        // Say when a line cannot score. A watchlist entry that is silently unable
+        // to judge its own reading is indistinguishable from one that is calm.
+        const r=rows.slice(-1)[0]||{};
+        const stTxt=(T[lang].statusLabel||{})[r.status];
+        const blind=isBlind(r);
+        // A tier-2 line stuck GAP_RUN_LOUD+ collections deep in a GAP_STATUSES
+        // status (today: dark) has no reading at all, and used to render exactly
+        // like a calm one — nothing in the item marked it. This is the one place
+        // that unreachable "dark":"NO DATA" statusLabel entry gets read.
+        const gap=gapRunLength(rows)>=GAP_RUN_LOUD;
+        const item=document.createElement("span"); item.className="wl-item"+(gap?" wl-gap":""); item.dataset.group=key;
+        setMarkup(item,`<span class="dot"></span>${L.label[lang]} <span class="days">(${T[lang].watchDays(days)})`
+          + (gap?` <span class="wl-gap">${stTxt||T[lang].nodata}</span>`
+             : (blind&&stTxt?` <span class="wl-blind">${stTxt}</span>`:""))+` ›</span>`);
+        item.onclick=()=>openTier2Modal(L,lang);
+        row.appendChild(item);
+      }
     }
   }
 

@@ -1060,6 +1060,49 @@ function buildHeadlineFixtureData() {
     } catch (e) { errors.push(`stalealarm render(${lang}): ${e.stack || e}`); }
   }
 
+  // T32: the tier-2 watchlist is grouped into watch / context / control
+  // headings in that order; every tier-2 line has a valid group and lands in
+  // its own group's row.
+  for (const lang of ["en", "zh"]) {
+    global.document.cookie = "tremor_lang=" + lang;
+    setDATA(buildFixtureData());
+    appendedNodes = [];
+    try {
+      render();
+      sweepForBadValues("watchgroups-" + lang);
+      const Tl = T[lang];
+      const tiers2 = LINES.filter(L => (L.tier || 1) === 2);
+      const groupKeys = ["watch", "context", "control"];
+      const labelByGroup = { watch: Tl.watchGroup, context: Tl.contextGroup, control: Tl.controlGroup };
+      const headings = appendedNodes.filter(n => n.className === "wl-group");
+      if (headings.map(h => h.dataset.group).join(",") !== groupKeys.join(",")) {
+        errors.push(`watchgroups(${lang}): headings are ${headings.map(h => h.dataset.group).join(",")}`);
+      }
+      for (const key of groupKeys) {
+        const h = headings.find(x => x.dataset.group === key);
+        if (!h || h.textContent !== labelByGroup[key]) {
+          errors.push(`watchgroups(${lang}): heading ${key} is ${JSON.stringify(h && h.textContent)}`);
+        }
+      }
+      const items = appendedNodes.filter(n => String(n.className || "").startsWith("wl-item"));
+      for (const L of tiers2) {
+        if (!["watch", "context", "control"].includes(L.group)) {
+          errors.push(`watchgroups(${lang}): tier-2 ${L.id} has no valid group: ${JSON.stringify(L.group)}`);
+          continue;
+        }
+        const item = items.find(n => String(n._html || "").includes(L.label[lang]));
+        if (!item) {
+          errors.push(`watchgroups(${lang}): no watchlist item rendered for ${L.id}`);
+        } else if (item.dataset.group !== L.group) {
+          errors.push(`watchgroups(${lang}): ${L.id} rendered under ${item.dataset.group}, expected ${L.group}`);
+        }
+      }
+      if (items.length !== tiers2.length) {
+        errors.push(`watchgroups(${lang}): ${items.length} items rendered for ${tiers2.length} tier-2 lines`);
+      }
+    } catch (e) { errors.push(`watchgroups render(${lang}): ${e.stack || e}`); }
+  }
+
   // T29 (public-surface migration, item 4): the numbered two-probe framing is
   // deleted and the structural copy describes a record. No circled-probe
   // kicker (①/②/③) and no probe wording (probe / 探针) may reach a reader in

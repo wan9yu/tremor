@@ -380,5 +380,70 @@ class TestRoundIndexParityAcrossRadarLog(unittest.TestCase):
                           f"log: {log_rounds}")
 
 
+class TestTier2WatchlistGroupsBindToRadarTierTable(unittest.TestCase):
+    """Every tier-2 `const LINES` entry declares its role group, derived from
+    radar.md's tier-2 table (`—` separates context/control from watch) so the
+    contract auto-updates when a line is added."""
+
+    _ENTRY_START = re.compile(r'\{\s*id:"([^"]+)"')
+    _GROUP_RE = re.compile(r'group:"([^"]+)"')
+
+    def _docs_groups(self):
+        body = _docs_lines_block()
+        starts = list(self._ENTRY_START.finditer(body))
+        out = {}
+        for i, start in enumerate(starts):
+            end = starts[i + 1].start() if i + 1 < len(starts) else len(body)
+            m = self._GROUP_RE.search(body[start.start():end])
+            if m:
+                out[start.group(1)] = m.group(1)
+        return out
+
+    def _radar_groups(self):
+        section = _section(support.read_text(RADAR_MD), _TIER2_HEADING)
+        expected = {}
+        for line in section.splitlines():
+            line = line.strip()
+            if not line.startswith("|"):
+                continue
+            cells = line.split("|")
+            if len(cells) < 2:
+                continue
+            cell = cells[1].strip()
+            if not cell or cell == "indicator" or set(cell) <= set("-: "):
+                continue
+            marked = cell.startswith("—")
+            ident = re.sub(r'^—\s*', '', cell).strip("*`").strip()
+            if not marked:
+                expected[ident] = "watch"
+            elif "control" in ident.lower():
+                expected[ident] = "control"
+            else:
+                expected[ident] = "context"
+        return expected
+
+    def test_tier2_groups_match_radar_tier_table(self):
+        registry, _ = _docs_registry()
+        tier2 = {line_id for line_id, meta in registry.items()
+                 if meta.get("tier") == 2}
+        docs = self._docs_groups()
+        expected = self._radar_groups()
+        self.assertEqual(set(expected), tier2,
+                         "radar.md tier-2 table and docs/index.html tier-2 "
+                         "entries disagree")
+        missing = sorted(line_id for line_id in tier2 if line_id not in docs)
+        self.assertEqual(missing, [],
+                         f"tier-2 line(s) missing a group field: {missing}")
+        bad = {line_id: docs[line_id] for line_id in sorted(tier2)
+               if docs[line_id] not in ("watch", "context", "control")}
+        self.assertEqual(bad, {}, f"tier-2 line(s) with an unknown group: {bad}")
+        mismatches = {line_id: (docs[line_id], expected[line_id])
+                      for line_id in sorted(tier2)
+                      if docs[line_id] != expected[line_id]}
+        self.assertEqual(mismatches, {},
+                         "tier-2 group(s) disagree with radar.md: "
+                         "(docs, radar) " + str(mismatches))
+
+
 if __name__ == "__main__":
     unittest.main()
