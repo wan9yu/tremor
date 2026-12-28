@@ -685,6 +685,7 @@ class TestDailyRelayWiringIsBound(unittest.TestCase):
     _SLEEP = "Sleep until the 22:30Z sample target"
     _RECHECK = "Recheck the published row after the sleep"
     _ALARM = "Raise the alarm on failure"
+    _SUMMARY = "Record the attempt summary"
     _EXIT_GATE = "steps.window.outputs.decision != 'exit'"
     _SLEEP_GATE = "startsWith(steps.window.outputs.decision, 'sleep:')"
     _WRITES = (
@@ -708,7 +709,7 @@ class TestDailyRelayWiringIsBound(unittest.TestCase):
         self.assertIn(self._ALARM, post_decide,
                       "daily.yml's failure alarm must follow the Decide step")
         for name in post_decide:
-            if name == self._ALARM:
+            if name in (self._ALARM, self._SUMMARY):
                 continue
             with self.subTest(step=name):
                 block = steps[name]
@@ -753,6 +754,23 @@ class TestDailyRelayWiringIsBound(unittest.TestCase):
         self.assertIn(self._EXIT_GATE, block,
                       "an exit attempt installs nothing, so it has no failure "
                       "worth an alarm")
+
+    def test_the_attempt_summary_is_read_only_and_always_runs(self):
+        steps = self._steps()
+        self.assertIn(self._SUMMARY, steps)
+        block = steps[self._SUMMARY]
+        self.assertRegex(block, r"(?m)^\s+if:\s*always\(\)\s*$",
+                         "the summary must record every attempt, including exits")
+        self.assertIn('>> "$GITHUB_STEP_SUMMARY"', block)
+        for needle in ("decision=", "row=", "exists=", "committed=",
+                       "ROW_EXISTS:-0", "ROW_COMMITTED:-0"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, block)
+        # Read-only: no git/gh/network calls and no writes outside the summary.
+        for banned in ("git ", "gh ", "curl", "python "):
+            with self.subTest(banned=banned):
+                self.assertNotIn(banned, block)
+        self.assertNotIn(">>", block.replace('>> "$GITHUB_STEP_SUMMARY"', ""))
 
     def test_it_shows_upcoming_pending_reviews(self):
         steps = self._steps()

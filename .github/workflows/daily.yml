@@ -325,3 +325,18 @@ jobs:
           else
             gh issue create --title "$TITLE" --body "$BODY"
           fi
+
+      # One read-only summary line for the run page, recorded for every
+      # attempt including exit ones (no row, no writes). Queue-cancelled runs
+      # never start and therefore have no summary.
+      - name: Record the attempt summary
+        if: always()
+        env:
+          DECISION: ${{ steps.window.outputs.decision }}
+          ROW_DATE: ${{ steps.window.outputs.row_date }}
+        run: |
+          msg="attempt: event=${{ github.event_name }}"
+          msg="$msg decision=$DECISION row=$ROW_DATE"
+          msg="$msg exists=${ROW_EXISTS:-0} committed=${ROW_COMMITTED:-0}"
+          printf '%s utc=%s\n' "$msg" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            >> "$GITHUB_STEP_SUMMARY"
