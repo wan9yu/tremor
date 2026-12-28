@@ -1347,3 +1347,32 @@ threshold or data change, no STABLE_SINCE bump.
 Full suite green (gate, audit including radar-metrics freshness + round-index parity +
 no-overdue-pending + retracted-phrase, lint stdlib-only, replay --check 0-divergence, pending
 0 overdue); radar-metrics.md regenerated.
+
+### Round 37 — 2026-12-28 (flights Christmas 12-25/26 adjudication: seasonal holiday low, benign, no scoring change)
+
+A data-only adjudication round for the two alarm-direction flights trembles after R36's re-review:
+2026-12-25 (raw 1052, z −6.030) and 2026-12-26 (raw 968, z −6.017), both sampled at 22:30:00Z.
+Both rows had already been scored and committed; this round only records the verdict and the
+evidence, without editing any published row.
+
+**Evidence (data/components/flights.csv and source_note).** 2026-12-24 read 1550 (z −2.265) before
+the drop. On 12-25 the three Western regions fell together: W/C Europe 212→93, US East 564→400,
+US West 661→434, while E Asia/Japan was stable at 113→125. On 12-26: W/C Europe 71, US East 437,
+US West 347, E Asia/Japan 113. 2026-12-27 recovered to 1576 (z +0.240) and 12-28 read 1641
+(z −0.429). Where both ADS-B providers answered, they agreed closely: 12-25 W/C Europe adsb.fi 92
+vs adsb.lol 93 and US West 434 vs 427; 12-26 W/C Europe 71/71, US West 343 vs 347, E Asia 112/113.
+US East was adsb.lol-only on both days and again on 12-27, when it read a normal 694 — so the drop
+is not a provider-outage signature. Calendar: 12-25 is Christmas Day and 12-26 Boxing Day, a known
+low-traffic period.
+
+**Verdict: benign harbour/seasonal low, not an artifact and not adjudicated as world disorder.**
+The pattern is a real multi-region decline followed by an immediate recovery, not a sample-hour
+shift (both samples 22:30:00Z) and not a single-provider collapse. No independent flight-schedule
+attribution was performed and no cited disruption event is claimed. `data/annotations.csv` gains
+one benign row per date (mirrored byte-equal to `docs/data/annotations.csv`), with the component
+evidence and the attribution caveat in each note. Forward-only: raw_value, z_score, trembling,
+summary rows and STABLE_SINCE are unchanged.
+
+Full suite green (gate, audit including radar-metrics freshness + round-index parity +
+no-overdue-pending + retracted-phrase, lint stdlib-only, replay --check 0-divergence, pending
+0 overdue); radar-metrics.md regenerated.

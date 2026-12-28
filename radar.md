@@ -758,3 +758,10 @@ gets one line added here.
   exactly 22:30Z, 32 within tolerance. Two alarm-direction trembles (11-14 on target; 12-02 +1.22h
   within tolerance, regional) — neither the 08-28 artifact class. Verdict: RETAINED; re-armed for the
   relay era. Docs-only; no line moved, no scoring changed; radar-metrics regenerated.
+- **Round 37** — 2026-12-28 · flights Christmas 12-25/26 adjudication: two alarm-direction trembles
+  (raw 1052, z −6.030; raw 968, z −6.017) both sampled 22:30:00Z. Components show broad three-region
+  declines (W/C Europe 212→93→71, US East 564→400→437, US West 661→434→347) with E Asia/Japan
+  stable, close provider agreement where both answered, and recovery to 1576 on 12-27; judged a
+  benign seasonal holiday low, not an artifact and not world disorder (no independent schedule
+  attribution). Annotations added for both dates; docs-only, no scoring change, forward-only;
+  radar-metrics regenerated.
