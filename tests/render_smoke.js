@@ -334,6 +334,50 @@ function buildGuardDarkFixtureData() {
   const summary = [{ date: RUNTIME_TODAY, trembling_count: "0", dark_count: "1", blind_count: "0" }];
   return { summary, dates: [RUNTIME_TODAY], lines, annotations: [], annoMap: new Map(), stuck: [] };
 }
+// A stale-quote dark is a QUOTE STALE day, not "no reading": the fetcher ran,
+// but the two legs are too far apart to difference. It must not raise the dark
+// count/banner, while its CSV note stays in the line card.
+function buildStaleQuoteFixtureData() {
+  const lines = {
+    flights: [fixtureRow({ date: RUNTIME_TODAY, raw_value: "1600", z_score: "0.2", direction: "up" })],
+    credit_spread: [fixtureRow({ date: RUNTIME_TODAY, raw_value: "3.0", z_score: "0.2", direction: "up" })],
+    cnh_cny: [fixtureRow({ date: RUNTIME_TODAY, status: "dark",
+      source_note: "yuan spread not comparable: legs quoted 61.5h apart (CNH 2026-12-25 08:00Z, CNY 2026-12-27 21:32Z) — a spread this narrow cannot survive subtracting prices captured hours apart [sampled 22:30:05Z]" })],
+    fed_srf_takeup: [fixtureRow({ date: RUNTIME_TODAY, raw_value: "0", z_score: "0.1", direction: "up" })],
+  };
+  const summary = [{ date: RUNTIME_TODAY, trembling_count: "0", dark_count: "1", blind_count: "0" }];
+  return { summary, dates: [RUNTIME_TODAY], lines, annotations: [], annoMap: new Map(), stuck: [] };
+}
+// Mixed stale-quote dark + source-failure dark: the banner counts only the
+// real failure (1 of the 3 lines that could answer), and names only flights.
+function buildStaleMixedFixtureData() {
+  const lines = {
+    flights: [fixtureRow({ date: RUNTIME_TODAY, status: "dark",
+      source_note: "fixture: dark (ADS-B feed down)" })],
+    credit_spread: [fixtureRow({ date: RUNTIME_TODAY, raw_value: "3.0", z_score: "0.2", direction: "up" })],
+    cnh_cny: [fixtureRow({ date: RUNTIME_TODAY, status: "dark",
+      source_note: "yuan spread not comparable: legs quoted 61.5h apart" })],
+    fed_srf_takeup: [fixtureRow({ date: RUNTIME_TODAY, raw_value: "0", z_score: "0.1", direction: "up" })],
+  };
+  const summary = [{ date: RUNTIME_TODAY, trembling_count: "0", dark_count: "2", blind_count: "0" }];
+  return { summary, dates: [RUNTIME_TODAY], lines, annotations: [], annoMap: new Map(), stuck: [] };
+}
+// Three source-failure darks + one stale-quote dark: the alarm banner counts
+// 3 of the 3 lines that could answer (stale line removed from the denominator).
+function buildStaleAlarmFixtureData() {
+  const lines = {
+    flights: [fixtureRow({ date: RUNTIME_TODAY, status: "dark",
+      source_note: "fixture: dark (ADS-B feed down)" })],
+    credit_spread: [fixtureRow({ date: RUNTIME_TODAY, status: "dark",
+      source_note: "fixture: dark (FRED feed down)" })],
+    cnh_cny: [fixtureRow({ date: RUNTIME_TODAY, status: "dark",
+      source_note: "yuan spread not comparable: legs quoted 61.5h apart" })],
+    fed_srf_takeup: [fixtureRow({ date: RUNTIME_TODAY, status: "dark",
+      source_note: "fixture: dark (NY Fed API down)" })],
+  };
+  const summary = [{ date: RUNTIME_TODAY, trembling_count: "0", dark_count: "4", blind_count: "0" }];
+  return { summary, dates: [RUNTIME_TODAY], lines, annotations: [], annoMap: new Map(), stuck: [] };
+}
 // Mixed case: two source-failure darks, one guard-refusal dark, one normal.
 // The banner must count the source failures against the lines that could
 // answer (3), not against all four, and the guard line is LATE SAMPLE.
@@ -940,6 +984,80 @@ function buildHeadlineFixtureData() {
         errors.push(`mixeddark(${lang}): guard refusal is not shown as ${JSON.stringify(Tl.lateSample)}`);
       }
     } catch (e) { errors.push(`mixeddark render(${lang}): ${e.stack || e}`); }
+  }
+
+  // T31: a stale-quote dark (cnh_cny legs too far apart) is shown as QUOTE
+  // STALE, not NO READING; it stays out of the dark count/banner but remains
+  // in the CSV and the card's note. A real source failure in the same fixture
+  // is still named in the banner, against the lines that could answer.
+  for (const lang of ["en", "zh"]) {
+    global.document.cookie = "tremor_lang=" + lang;
+    setDATA(buildStaleQuoteFixtureData());
+    appendedNodes = [];
+    try {
+      render();
+      sweepForBadValues("stalequote-" + lang);
+      const Tl = T[lang];
+      const st = el("sysstatus");
+      if (st.className !== "sysstatus ok") {
+        errors.push(`stalequote(${lang}): expected sysstatus ok, got "${st.className}"`);
+      }
+      if (plainText(el("count-label").innerHTML).includes(Tl.darkNote(1))) {
+        errors.push(`stalequote(${lang}): stale quote still renders the dark note`);
+      }
+      const text = appendedNodes.map(n => (n._text || "") + (n._html || "")).join("\n");
+      if (!text.includes(Tl.staleQuote)) {
+        errors.push(`stalequote(${lang}): the card does not show ${JSON.stringify(Tl.staleQuote)}`);
+      }
+      if (text.includes(Tl.nodata)) {
+        errors.push(`stalequote(${lang}): stale quote still renders ${JSON.stringify(Tl.nodata)}`);
+      }
+      if (el("count-of").textContent !== "3") {
+        errors.push(`stalequote(${lang}): expected denominator 3, got ${el("count-of").textContent}`);
+      }
+    } catch (e) { errors.push(`stalequote render(${lang}): ${e.stack || e}`); }
+  }
+  for (const lang of ["en", "zh"]) {
+    global.document.cookie = "tremor_lang=" + lang;
+    setDATA(buildStaleMixedFixtureData());
+    appendedNodes = [];
+    try {
+      render();
+      sweepForBadValues("stalemixed-" + lang);
+      const Tl = T[lang];
+      const st = el("sysstatus");
+      const flightsDomain = LINES.find(l => l.id === "flights").domain[lang];
+      if (st.className !== "sysstatus warn") {
+        errors.push(`stalemixed(${lang}): expected sysstatus warn, got "${st.className}"`);
+      }
+      if (!st.innerHTML.includes(Tl.warnH(1)) || !st.innerHTML.includes(Tl.warnB(flightsDomain))) {
+        errors.push(`stalemixed(${lang}): expected warnH(1)/warnB(flights), got: ${st.innerHTML}`);
+      }
+      const cnhDomain = LINES.find(l => l.id === "cnh_cny").domain[lang];
+      if (st.innerHTML.includes(Tl.warnB(cnhDomain))) {
+        errors.push(`stalemixed(${lang}): stale-quote line must not be named in warnB`);
+      }
+    } catch (e) { errors.push(`stalemixed render(${lang}): ${e.stack || e}`); }
+  }
+  for (const lang of ["en", "zh"]) {
+    global.document.cookie = "tremor_lang=" + lang;
+    setDATA(buildStaleAlarmFixtureData());
+    appendedNodes = [];
+    try {
+      render();
+      sweepForBadValues("stalealarm-" + lang);
+      const Tl = T[lang];
+      const st = el("sysstatus");
+      const darkDomains = ["flights", "credit_spread", "fed_srf_takeup"]
+        .map(id => LINES.find(l => l.id === id).domain[lang]).join(", ");
+      const expectH = Tl.manyDark(3, 3, darkDomains);
+      if (st.className !== "sysstatus alarm") {
+        errors.push(`stalealarm(${lang}): expected sysstatus alarm, got "${st.className}"`);
+      }
+      if (!st.innerHTML.includes(expectH)) {
+        errors.push(`stalealarm(${lang}): expected manyDark(3,3) "${expectH}", got: ${st.innerHTML}`);
+      }
+    } catch (e) { errors.push(`stalealarm render(${lang}): ${e.stack || e}`); }
   }
 
   // T29 (public-surface migration, item 4): the numbered two-probe framing is

@@ -65,6 +65,9 @@ class TestCnhCnyLegTimestamps(unittest.TestCase):
         out = self._fetch(1774386000 - 6 * 3600 - 1800, 1774386000)
         self.assertIsNone(out["raw_value"])
         self.assertIn("not comparable", out["source_note"])
+        self.assertTrue(out["source_note"].startswith(
+            "yuan spread not comparable: legs quoted "),
+            "docs/index.html's stale-quote display class keys on this prefix")
 
     def test_simultaneous_legs_score_and_carry_the_older_obs_date(self):
         base = 1774386000  # both legs within minutes of each other
@@ -78,6 +81,8 @@ class TestCnhCnyLegTimestamps(unittest.TestCase):
     def test_a_missing_quote_time_is_written_empty(self):
         out = self._fetch(None, 1774386000)
         self.assertIsNone(out["raw_value"])
+        self.assertFalse(out["source_note"].startswith(
+            "yuan spread not comparable: legs quoted "))
 
 
 class TestNetBgpWithdrawalAggregation(unittest.TestCase):

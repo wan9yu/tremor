@@ -66,7 +66,7 @@
   .inst .now{font-size:20px;font-weight:600;margin:6px 0 1px}
   .inst .now .u{font-size:12px;color:var(--muted);font-weight:400}
   .inst .nodata{color:var(--reading-mark);font-size:15px;font-weight:600}
-  .inst .latesample{color:var(--muted);font-size:15px;font-weight:600}
+  .inst .latesample,.inst .stalequote{color:var(--muted);font-size:15px;font-weight:600}
   .inst .sub{color:var(--muted);font-size:11px}
   .inst .more{color:#6f7686;font-size:10px;margin-top:6px}
   .pill{display:inline-block;font-size:10px;padding:1px 7px;border-radius:999px;
@@ -429,7 +429,7 @@ const T = {
     watchTitle:"Other daily records",
     watchDays:n=>n+(n===1?" recorded day":" recorded days"),
     disruption:(d,g)=>"No successful collection has been recorded since "+d+" ("+g+" days). This page may not include newer data.",
-    nodata:"NO READING", lateSample:"LATE SAMPLE", more:"Open reading details ›",
+    nodata:"NO READING", lateSample:"LATE SAMPLE", staleQuote:"QUOTE STALE", more:"Open reading details ›",
     unusualPill:"Unusual", calibrating:"calibrating",
     annoTitle:"Dated notes in the record",
     annoBody:"Notes are shown with their recorded dates and wording. They are attached text, not output from the scoring rule.",
@@ -487,7 +487,7 @@ const T = {
     watchTitle:"其他每日记录",
     watchDays:n=>"已有 "+n+" 天记录",
     disruption:(d,g)=>"自 "+d+" 起已有 "+g+" 天没有成功采集记录。本页可能尚未包含较新的数据。",
-    nodata:"无读数", lateSample:"迟到采样", more:"查看读数详情 ›",
+    nodata:"无读数", lateSample:"迟到采样", staleQuote:"报价陈旧", more:"查看读数详情 ›",
     unusualPill:"偏离近期记录", calibrating:"校准中",
     annoTitle:"记录中的日期注记",
     annoBody:"注记按记录中的日期与原文展示。它们是附上的文字，不由计分规则生成。",
@@ -638,6 +638,13 @@ const isBlind=r=>BLIND.includes(r.status);
 const GUARD_PREFIX="no reading: sampled ";
 const isGuardDark=r=>!!r&&r.status==="dark"
   &&String(r.source_note||"").trimStart().startsWith(GUARD_PREFIX);
+// A two-leg spread refused because the two quotes are stale relative to each
+// other is a SOURCE-QUOTE STALE day, not a missing reading: the fetcher ran, but
+// there is no simultaneous pair to difference. The display names it apart from
+// a source failure the same way LATE SAMPLE is named apart from NO READING.
+const STALE_QUOTE_PREFIX="yuan spread not comparable: legs quoted ";
+const isStaleQuoteDark=r=>!!r&&r.status==="dark"
+  &&String(r.source_note||"").trimStart().startsWith(STALE_QUOTE_PREFIX);
 // How many of `rows`' most recent entries, counting back from the last one,
 // carry a GAP_STATUSES status without interruption — e.g. dark, dark, dark,
 // scoring, dark returns 3, not 4: only the RUN ending at today counts, a
@@ -744,8 +751,12 @@ function render(){
     const rows=lines[L.id]||[]; const r=rows[rows.length-1];
     return r&&r.date===last.date&&isGuardDark(r);
   }).map(L=>L.label[lang]):[];
-  const sourceDarkCount=Math.max(darkCount-guardDarkNames.length,0);
-  const darkDenominator=Math.max(TIER1.length-guardDarkNames.length,0);
+  const staleDarkNames=last?TIER1.filter(L=>{
+    const rows=lines[L.id]||[]; const r=rows[rows.length-1];
+    return r&&r.date===last.date&&isStaleQuoteDark(r);
+  }).map(L=>L.label[lang]):[];
+  const sourceDarkCount=Math.max(darkCount-guardDarkNames.length-staleDarkNames.length,0);
+  const darkDenominator=Math.max(TIER1.length-guardDarkNames.length-staleDarkNames.length,0);
   // The denominator is how many instruments could ACTUALLY ANSWER today. A line
   // holding a reading it cannot judge is blind, not calm — conflating the two is
   // how a strait closing went unreported for fifteen days. The collector owns
@@ -889,7 +900,7 @@ function render(){
     const hasToday=todayRow&&todayRow.raw_value!=="";
     const lastGood=[...rows].reverse().find(r=>r.raw_value!=="");
     const isClosed=!hasToday&&todayRow&&todayRow.status==="closed";
-    const isDark=!hasToday&&!isClosed&&!isGuardDark(todayRow); if(isDark) darkNames.push(L.domain[lang]);
+    const isDark=!hasToday&&!isClosed&&!isGuardDark(todayRow)&&!isStaleQuoteDark(todayRow); if(isDark) darkNames.push(L.domain[lang]);
     const calibrating=uniqueObs(rows)<CALIBRATING_OBS;
 
     const chip=document.createElement("div");
@@ -912,6 +923,8 @@ function render(){
         nowHtml=`<span style="color:var(--muted)">${T[lang].statusLabel.closed}</span>`;
       } else if(isGuardDark(todayRow)){
         nowHtml=`<span class="latesample">${T[lang].lateSample}</span>`;
+      } else if(isStaleQuoteDark(todayRow)){
+        nowHtml=`<span class="stalequote">${T[lang].staleQuote}</span>`;
       } else {
         nowHtml=`<span class="nodata">${T[lang].nodata}</span>`;
       }
