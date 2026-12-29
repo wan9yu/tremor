@@ -1793,3 +1793,4 @@ date,raw_value,z_score,trembling,direction,source_note,obs_date,status
 2026-12-27,0,-0.938,0,down,IODA 0 countries with ping-slash24 outages (24h to 2026-12-25 22:00Z) [sampled 22:30:04Z],2026-12-25,scoring
 2026-12-28,0,-0.938,0,down,IODA 0 countries with ping-slash24 outages (24h to 2026-12-26 22:00Z) [sampled 22:30:06Z],2026-12-26,scoring
 2026-12-29,2,0.000,0,flat,"IODA 2 countries with ping-slash24 outages (24h to 2026-12-27 22:00Z) [Burundi, Lesotho] [sampled 23:18:41Z]",2026-12-27,scoring
+2026-12-30,0,-0.938,0,down,IODA 0 countries with ping-slash24 outages (24h to 2026-12-28 22:00Z) [sampled 22:30:04Z],2026-12-28,scoring
