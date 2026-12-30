@@ -1418,3 +1418,6 @@ sampled_utc,line,raw_value,source_note
 2026-12-30T08:54:38Z,flights,903,"ADS-B regions [W/C Europe=511, US East=44, US West=140, E Asia/Japan=208] via adsb.fi, adsb.lol, adsb.lol (sole responder)"
 2026-12-30T08:54:38Z,cnh_cny,-14,"Yahoo USDCNH 6.6603 − USDCNY 6.6617 (pips) [CNH 2026-12-30 08:54Z, CNY 2026-12-30 08:54Z, 0min apart] [session 2026-12-30]"
 2026-12-30T08:54:38Z,capital_premium,1.0914,Upbit KRW-BTC vs Coinbase USD @ 1331.34 KRW/USD
+2026-12-30T20:30:55Z,flights,1890,"ADS-B regions [W/C Europe=413, US East=882, US West=557, E Asia/Japan=38] via adsb.fi, adsb.lol, adsb.lol (sole responder)"
+2026-12-30T20:30:55Z,cnh_cny,2,"Yahoo USDCNH 6.6619 − USDCNY 6.6617 (pips) [CNH 2026-12-30 20:30Z, CNY 2026-12-30 20:04Z, 27min apart] [session 2026-12-30]"
+2026-12-30T20:30:55Z,capital_premium,1.5329,Upbit KRW-BTC vs Coinbase USD @ 1331.34 KRW/USD
