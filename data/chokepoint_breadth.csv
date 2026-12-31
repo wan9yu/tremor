@@ -361,3 +361,4 @@ date,raw_value,z_score,trembling,direction,source_note,obs_date,status
 2026-12-29,1741,-0.875,0,down,"IMF PortWatch 28 chokepoints, total transits 2026-12-19 [components: unavailable (PortWatch quota: HTTP 200 error 429)] [sampled 23:18:53Z]",2026-12-19,scoring
 2026-12-30,1647,-2.035,0,down,"IMF PortWatch 28 chokepoints, total transits 2026-12-20 [sampled 22:30:21Z]",2026-12-20,scoring
 2026-12-31,1751,-0.653,0,down,"IMF PortWatch 28 chokepoints, total transits 2026-12-21 [sampled 22:31:02Z]",2026-12-21,scoring
+2027-01-01,1765,-0.418,0,down,"IMF PortWatch 28 chokepoints, total transits 2026-12-22 [sampled 22:30:35Z]",2026-12-22,scoring
