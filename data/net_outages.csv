@@ -1796,3 +1796,4 @@ date,raw_value,z_score,trembling,direction,source_note,obs_date,status
 2026-12-30,0,-0.938,0,down,IODA 0 countries with ping-slash24 outages (24h to 2026-12-28 22:00Z) [sampled 22:30:04Z],2026-12-28,scoring
 2026-12-31,0,-0.938,0,down,IODA 0 countries with ping-slash24 outages (24h to 2026-12-29 22:00Z) [sampled 22:30:03Z],2026-12-29,scoring
 2027-01-01,1,-0.469,0,down,IODA 1 countries with ping-slash24 outages (24h to 2026-12-30 22:00Z) [Paraguay] [sampled 22:30:07Z],2026-12-30,scoring
+2027-01-02,1,-0.469,0,down,IODA 1 countries with ping-slash24 outages (24h to 2026-12-31 22:00Z) [Paraguay] [sampled 22:30:04Z],2026-12-31,scoring

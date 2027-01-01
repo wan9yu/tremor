@@ -193,3 +193,4 @@ date,raw_value,z_score,trembling,direction,source_note,obs_date,status
 2026-12-30,-13,-1.388,0,down,"Yahoo USDCNH 6.6692 − USDCNY 6.6705 (pips) [CNH 2026-12-29 22:30Z, CNY 2026-12-29 21:48Z, 42min apart] [session 2026-12-29] [sampled 22:30:03Z]",2026-12-29,scoring
 2026-12-31,55,-0.039,0,down,"Yahoo USDCNH 6.6587 − USDCNY 6.6532 (pips) [CNH 2026-12-30 22:30Z, CNY 2026-12-30 21:32Z, 58min apart] [session 2026-12-30] [sampled 22:30:03Z]",2026-12-30,scoring
 2027-01-01,125,1.329,0,up,"Yahoo USDCNH 6.6668 − USDCNY 6.6543 (pips) [CNH 2026-12-31 21:59Z, CNY 2026-12-31 22:00Z, 0min apart] [session 2026-12-31] [sampled 22:30:06Z]",2026-12-31,scoring
+2027-01-02,,,0,,"yuan spread not comparable: legs quoted 18.7h apart (CNH 2027-01-01 03:45Z, CNY 2027-01-01 22:28Z) — a spread this narrow cannot survive subtracting prices captured hours apart [sampled 22:30:03Z]",,closed

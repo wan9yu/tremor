@@ -193,3 +193,4 @@ date,raw_value,z_score,trembling,direction,source_note,obs_date,status
 2026-12-30,132,0.512,0,up,Fingrid dataset 177 max |dev| over 1436 points (24h) [sampled 22:30:21Z],,scoring
 2026-12-31,151,1.322,0,up,Fingrid dataset 177 max |dev| over 1436 points (24h) [sampled 22:31:01Z],,scoring
 2027-01-01,147,1.151,0,up,Fingrid dataset 177 max |dev| over 1438 points (24h) [sampled 22:30:34Z],,scoring
+2027-01-02,221,4.307,1,up,Fingrid dataset 177 max |dev| over 1434 points (24h) [sampled 22:30:27Z],,scoring
