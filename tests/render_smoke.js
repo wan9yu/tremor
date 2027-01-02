@@ -386,8 +386,9 @@ function buildStaleFixtureData() {
 function buildOldStaleFixtureData() {
   const data = buildStaleFixtureData();
   const prev = new Date(Date.parse(RUNTIME_TODAY) - 86400000).toISOString().slice(0, 10);
+  // The line's LAST row is yesterday's stale row (no today row): staleNames must
+  // not name it because r.date !== last.date.
   data.lines.credit_spread = [fixtureRow({ date: prev, raw_value: "3.56", z_score: "", status: "stale" })];
-  data.lines.credit_spread.push(fixtureRow({ date: RUNTIME_TODAY, raw_value: "3.56", z_score: "0.8", direction: "up" }));
   return data;
 }
 // Mixed stale-quote dark + source-failure dark: the banner counts only the
@@ -1181,8 +1182,9 @@ function buildHeadlineFixtureData() {
     try {
       render();
       const Tl = T[lang];
+      const creditLabel = LINES.find(l => l.id === "credit_spread").label[lang];
       const label = plainText(el("count-label").innerHTML);
-      if (label.includes(Tl.statusLabel.stale) || label.includes("repeated observation")) {
+      if (label.includes(Tl.staleNote(creditLabel))) {
         errors.push(`stale-old(${lang}): an old-dated stale row must not be named: ${JSON.stringify(label)}`);
       }
     } catch (e) { errors.push(`stale-old render(${lang}): ${e.stack || e}`); }

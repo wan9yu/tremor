@@ -111,6 +111,8 @@ def _provider_region_gap_report(rows, providers, regions,
         region, sep, prov = (r.get("component") or "").rpartition("/")
         if sep != "/" or prov not in provider_set or region not in region_set:
             continue
+        # A row means the provider answered, including a legitimate 0 count
+        # (e.g. historical 2026-08-02 E Asia/Japan/adsb.lol=0).
         answered.setdefault((prov, region), set()).add(r["date"])
     gaps = []
     for prov in providers:
@@ -435,7 +437,7 @@ class TestAdsbProviderHealth(unittest.TestCase):
     data/, this is an AUDIT (post-commit), not a pre-collect gate: a real
     provider outage must not block tomorrow's collection.
     """
-    LOOKBACK_DAYS = 14
+    LOOKBACK_DAYS = PROVIDER_LOOKBACK_DAYS
     PATH = os.path.join(ROOT, "data", "components", "flights.csv")
 
     def test_every_configured_provider_answered_within_the_lookback(self):
@@ -487,7 +489,7 @@ class TestAdsbProviderHealth(unittest.TestCase):
             f"annotation recording the recovery")
 
 
-def _provider_rows(dates, entries):
+def _provider_rows(entries):
     """Synthetic component rows: entries is [(date, region, provider)]."""
     return [{"date": d, "component": f"{region}/{prov}", "value": "1"}
             for d, region, prov in entries]
@@ -507,7 +509,7 @@ class TestAdsbProviderGapReport(unittest.TestCase):
         entries = [(d, "W/C Europe", "adsb.fi") for d in dates]
         entries += [(d, "E Asia/Japan", "adsb.fi") for d in dates]
         gaps, window_n = _provider_region_gap_report(
-            _provider_rows(dates, entries), self.PROVIDERS, self.REGIONS)
+            _provider_rows(entries), self.PROVIDERS, self.REGIONS)
         self.assertEqual(window_n, 14)
         self.assertIn(("adsb.fi", "US East", 0), gaps)
         self.assertNotIn(("adsb.fi", "W/C Europe", 14), gaps)
@@ -520,7 +522,7 @@ class TestAdsbProviderGapReport(unittest.TestCase):
             for region in self.REGIONS:
                 wanted = 7 if (prov, region) == ("adsb.fi", "US East") else 14
                 rows.append(_provider_rows(
-                    dates[:wanted], [(d, region, prov) for d in dates[:wanted]]))
+                    [(d, region, prov) for d in dates[:wanted]]))
         flat = [r for chunk in rows for r in chunk]
         gaps, _ = _provider_region_gap_report(flat, self.PROVIDERS, self.REGIONS)
         self.assertNotIn(("adsb.fi", "US East"), {(g[0], g[1]) for g in gaps})
@@ -538,7 +540,7 @@ class TestAdsbProviderGapReport(unittest.TestCase):
         # Only the old date answered US East for adsb.lol; the recent 14 did not.
         entries += [(d, "US East", "adsb.fi") for d in dates[1:]]
         gaps, window_n = _provider_region_gap_report(
-            _provider_rows(dates, entries), self.PROVIDERS, self.REGIONS)
+            _provider_rows(entries), self.PROVIDERS, self.REGIONS)
         self.assertEqual(window_n, 14)
         self.assertIn(("adsb.lol", "US East", 0), gaps)
 
@@ -546,7 +548,7 @@ class TestAdsbProviderGapReport(unittest.TestCase):
         dates = self._window()
         entries = [(d, "E Asia/Japan", "airplanes.live") for d in dates]
         gaps, _ = _provider_region_gap_report(
-            _provider_rows(dates, entries), self.PROVIDERS, self.REGIONS)
+            _provider_rows(entries), self.PROVIDERS, self.REGIONS)
         self.assertNotIn("airplanes.live", {g[0] for g in gaps})
         self.assertIn(("adsb.lol", "E Asia/Japan", 0), gaps)
 
