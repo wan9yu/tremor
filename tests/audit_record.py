@@ -70,6 +70,65 @@ ACKNOWLEDGED_SHORT = {
 # are recorded above as what they were.
 ONGOING_ABSENT = {}
 
+# Known provider x region gaps in the ADS-B component record: a provider that
+# answers only SOME regions on most days used to pass the provider-level audit
+# while a region ran single-source. Each entry is a human acknowledgement
+# (matching an annotations.csv method row) and is revoked by a reverse
+# assertion when the gap heals. The threshold is half the 14-day lookback
+# (MIN_DAYS = 7): `adsb.fi` answered E Asia/Japan 8/14 in the 2026-12-20..
+# 2027-01-02 window and can roll to 7/14 as the window moves, so the half-window
+# bar accepts that observed volatility while still catching US East's 3/14 and
+# any new deep deficit.
+ACKNOWLEDGED_PROVIDER_GAP = {
+    ("adsb.fi", "US East"):
+        "2027-01-02: answered 3/14 component days (12-20..01-02), 11/14 "
+        "adsb.lol-only; acknowledged in annotations 2027-01-02",
+    # E Asia/Japan is not a gap at the half-window bar today (8/14) but can
+    # dip to 7/14 as the rolling window moves; 7 passes, below 7 fails.
+}
+PROVIDER_LOOKBACK_DAYS = 14
+PROVIDER_MIN_DAYS = 7
+
+
+def _provider_region_gap_report(rows, providers, regions,
+                                lookback_days=PROVIDER_LOOKBACK_DAYS,
+                                min_days=PROVIDER_MIN_DAYS):
+    """Return (gaps, window_days) for one provider/region answered-day count.
+
+    A provider component is ``"<region>/<provider>"`` (region names may
+    themselves contain ``/``, e.g. W/C Europe and E Asia/Japan), so use
+    rpartition and accept only configured provider names. Rows outside the
+    last ``lookback_days`` distinct dates never count.
+    """
+    dates = sorted({r["date"] for r in rows if r.get("date")})
+    recent = set(dates[-lookback_days:])
+    provider_set = set(providers)
+    region_set = set(regions)
+    answered = {}
+    for r in rows:
+        if r.get("date") not in recent:
+            continue
+        region, sep, prov = (r.get("component") or "").rpartition("/")
+        if sep != "/" or prov not in provider_set or region not in region_set:
+            continue
+        answered.setdefault((prov, region), set()).add(r["date"])
+    gaps = []
+    for prov in providers:
+        for region in regions:
+            n = len(answered.get((prov, region), ()))
+            if n < min_days:
+                gaps.append((prov, region, n))
+    return gaps, len(recent)
+
+
+def _unacknowledged_provider_gaps(gaps, acknowledged):
+    return [g for g in gaps if (g[0], g[1]) not in acknowledged]
+
+
+def _healed_provider_acks(gaps, acknowledged):
+    present = {(g[0], g[1]) for g in gaps}
+    return sorted(key for key in acknowledged if key not in present)
+
 
 def _expected_missing(date, panel):
     """Which components the record accepts as absent on ``date``."""
@@ -362,6 +421,11 @@ class TestArchivesAreNotSeededOutput(unittest.TestCase):
 class TestAdsbProviderHealth(unittest.TestCase):
     """Every configured ADS-B provider must still be answering SOMEONE.
 
+    And (2027-01-02) each provider must answer EACH region on enough days in
+    the lookback window: a provider that answers only W/C Europe + US West
+    passes a provider-level audit while US East runs `adsb.lol`-only (3/14
+    days in 12-20..01-02). Known gaps are acknowledged and heal-fail.
+
     This is the check `airplanes.live` would have failed early: it returned
     HTTP 403 (an access-policy block) from some point before 2026-08-12
     onward, unnoticed until it was retired from `core/adsb.py` PROVIDERS on
@@ -397,6 +461,107 @@ class TestAdsbProviderHealth(unittest.TestCase):
             f"{len(recent)} component-days ({min(recent)}..{max(recent)}) — "
             f"the silent-death failure mode airplanes.live suffered; "
             f"investigate before it goes unnoticed the way that one did")
+
+    def test_every_configured_provider_answers_each_region(self):
+        import collect
+        from core import adsb
+        rows = collect._read_rows(self.PATH)
+        if not rows:
+            self.skipTest("no components recovered yet")
+        providers = [name for name, _ in adsb.PROVIDERS]
+        regions = tuple(name for name, *_ in flights._REGIONS)
+        gaps, window_n = _provider_region_gap_report(rows, providers, regions)
+        unacked = _unacknowledged_provider_gaps(gaps, ACKNOWLEDGED_PROVIDER_GAP)
+        healed = _healed_provider_acks(gaps, ACKNOWLEDGED_PROVIDER_GAP)
+        self.assertEqual(
+            unacked, [],
+            f"provider x region gap(s) {unacked} over {window_n} component "
+            f"days: a provider answered a region on fewer than "
+            f"{PROVIDER_MIN_DAYS}/{PROVIDER_LOOKBACK_DAYS} days — "
+            f"investigate or acknowledge in ACKNOWLEDGED_PROVIDER_GAP + "
+            f"annotations.csv")
+        self.assertEqual(
+            healed, [],
+            f"acknowledged provider x region gap(s) {healed} have healed; "
+            f"remove them from ACKNOWLEDGED_PROVIDER_GAP and add a method "
+            f"annotation recording the recovery")
+
+
+def _provider_rows(dates, entries):
+    """Synthetic component rows: entries is [(date, region, provider)]."""
+    return [{"date": d, "component": f"{region}/{prov}", "value": "1"}
+            for d, region, prov in entries]
+
+
+class TestAdsbProviderGapReport(unittest.TestCase):
+    """Pure tests for the per-region provider accounting (no data/)."""
+
+    REGIONS = ("W/C Europe", "US East", "US West", "E Asia/Japan")
+    PROVIDERS = ("adsb.fi", "adsb.lol")
+
+    def _window(self, n=14, start=1):
+        return [f"2027-01-{d:02d}" for d in range(start, start + n)]
+
+    def test_true_region_names_with_slash_are_counted(self):
+        dates = self._window()
+        entries = [(d, "W/C Europe", "adsb.fi") for d in dates]
+        entries += [(d, "E Asia/Japan", "adsb.fi") for d in dates]
+        gaps, window_n = _provider_region_gap_report(
+            _provider_rows(dates, entries), self.PROVIDERS, self.REGIONS)
+        self.assertEqual(window_n, 14)
+        self.assertIn(("adsb.fi", "US East", 0), gaps)
+        self.assertNotIn(("adsb.fi", "W/C Europe", 14), gaps)
+        self.assertNotIn(("adsb.fi", "E Asia/Japan", 14), gaps)
+
+    def test_half_window_threshold_boundary(self):
+        dates = self._window()
+        rows = []
+        for prov in self.PROVIDERS:
+            for region in self.REGIONS:
+                wanted = 7 if (prov, region) == ("adsb.fi", "US East") else 14
+                rows.append(_provider_rows(
+                    dates[:wanted], [(d, region, prov) for d in dates[:wanted]]))
+        flat = [r for chunk in rows for r in chunk]
+        gaps, _ = _provider_region_gap_report(flat, self.PROVIDERS, self.REGIONS)
+        self.assertNotIn(("adsb.fi", "US East"), {(g[0], g[1]) for g in gaps})
+        # six days is below the half-window bar and must be reported
+        weak = [r for r in flat if not (
+            r["component"] == "US East/adsb.fi"
+            and r["date"] >= dates[6])]
+        gaps, _ = _provider_region_gap_report(weak, self.PROVIDERS, self.REGIONS)
+        self.assertIn(("adsb.fi", "US East", 6), gaps)
+
+    def test_rows_outside_the_lookback_window_do_not_count(self):
+        dates = self._window(15)  # 15 distinct dates; oldest falls outside
+        old = dates[0]
+        entries = [(old, "US East", "adsb.lol") for _ in range(1)]
+        # Only the old date answered US East for adsb.lol; the recent 14 did not.
+        entries += [(d, "US East", "adsb.fi") for d in dates[1:]]
+        gaps, window_n = _provider_region_gap_report(
+            _provider_rows(dates, entries), self.PROVIDERS, self.REGIONS)
+        self.assertEqual(window_n, 14)
+        self.assertIn(("adsb.lol", "US East", 0), gaps)
+
+    def test_retired_provider_rows_are_not_ghost_providers(self):
+        dates = self._window()
+        entries = [(d, "E Asia/Japan", "airplanes.live") for d in dates]
+        gaps, _ = _provider_region_gap_report(
+            _provider_rows(dates, entries), self.PROVIDERS, self.REGIONS)
+        self.assertNotIn("airplanes.live", {g[0] for g in gaps})
+        self.assertIn(("adsb.lol", "E Asia/Japan", 0), gaps)
+
+    def test_acknowledged_gap_passes_and_heals_fails(self):
+        gaps = [("adsb.fi", "US East", 3)]
+        ack = {("adsb.fi", "US East"): "known"}
+        self.assertEqual(_unacknowledged_provider_gaps(gaps, ack), [])
+        self.assertEqual(_healed_provider_acks(gaps, ack), [])
+        healed = []
+        self.assertEqual(_unacknowledged_provider_gaps(healed, ack), [])
+        self.assertEqual(_healed_provider_acks(healed, ack),
+                         [("adsb.fi", "US East")])
+        new = [("adsb.fi", "US East", 3), ("adsb.lol", "US West", 2)]
+        self.assertEqual(_unacknowledged_provider_gaps(new, ack),
+                         [("adsb.lol", "US West", 2)])
 
 
 # --- flights reach: bind the docs field-of-view copy to the record ----------
