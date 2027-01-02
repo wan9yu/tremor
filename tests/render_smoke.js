@@ -369,6 +369,27 @@ function buildClosedStaleFixtureData() {
     source_note: "fixture: dark (ADS-B feed down)" })];
   return base;
 }
+// A stale line repeated its prior observation (holiday no new obs): a real
+// row in the denominator, named in the label, not dark/blind.
+function buildStaleFixtureData() {
+  const lines = {
+    flights: [fixtureRow({ date: RUNTIME_TODAY, raw_value: "1407", z_score: "-1.1", direction: "down" })],
+    credit_spread: [fixtureRow({ date: RUNTIME_TODAY, raw_value: "3.56", z_score: "", status: "stale",
+      source_note: "FRED BAMLH0A0HYM2 OAS 2026-12-30 [sampled 22:30:02Z] [stale: observation already recorded]" })],
+    cnh_cny: [fixtureRow({ date: RUNTIME_TODAY, status: "closed", source_note: "FX weekend" })],
+    fed_srf_takeup: [fixtureRow({ date: RUNTIME_TODAY, raw_value: "0", z_score: "0.000", status: "scoring" })],
+  };
+  const summary = [{ date: RUNTIME_TODAY, trembling_count: "0", unusual_count: "0", dark_count: "0", blind_count: "0" }];
+  return { summary, dates: [RUNTIME_TODAY], lines, annotations: [], annoMap: new Map(), stuck: [] };
+}
+// A stale row dated before the summary's last date must not be named.
+function buildOldStaleFixtureData() {
+  const data = buildStaleFixtureData();
+  const prev = new Date(Date.parse(RUNTIME_TODAY) - 86400000).toISOString().slice(0, 10);
+  data.lines.credit_spread = [fixtureRow({ date: prev, raw_value: "3.56", z_score: "", status: "stale" })];
+  data.lines.credit_spread.push(fixtureRow({ date: RUNTIME_TODAY, raw_value: "3.56", z_score: "0.8", direction: "up" }));
+  return data;
+}
 // Mixed stale-quote dark + source-failure dark: the banner counts only the
 // real failure (1 of the 3 lines that could answer), and names only flights.
 function buildStaleMixedFixtureData() {
@@ -833,6 +854,7 @@ function buildHeadlineFixtureData() {
       ["darkNote(2)", Tl2 => Tl2.darkNote(2), " · 2 lines have no reading"],
       ["darkNote(1)", Tl2 => Tl2.darkNote(1), " · 1 line has no reading"],
       ["closedNote", Tl2 => Tl2.closedNote(["cnh_cny"]), " · market closed: cnh_cny"],
+      ["staleNote", Tl2 => Tl2.staleNote(["credit_spread"]), " · repeated observation (prior record retained): credit_spread"],
       ["blindNote(2)", Tl2 => Tl2.blindNote(2), " · 2 lines cannot yet be compared"],
       ["blindNote(1)", Tl2 => Tl2.blindNote(1), " · 1 line cannot yet be compared"],
       ["calibNote(1,4)", Tl2 => Tl2.calibNote(1, 4),
@@ -846,6 +868,7 @@ function buildHeadlineFixtureData() {
       ["darkNote(2)", Tl2 => Tl2.darkNote(2), " · 2 条线没有读数"],
       ["darkNote(1)", Tl2 => Tl2.darkNote(1), " · 1 条线没有读数"],
       ["closedNote", Tl2 => Tl2.closedNote(["cnh_cny"]), " · 市场休市：cnh_cny"],
+      ["staleNote", Tl2 => Tl2.staleNote(["credit_spread"]), " · 重复观测（沿用此前记录）：credit_spread"],
       ["blindNote(2)", Tl2 => Tl2.blindNote(2), " · 2 条线暂不可比较"],
       ["blindNote(1)", Tl2 => Tl2.blindNote(1), " · 1 条线暂不可比较"],
       ["calibNote(1,4)", Tl2 => Tl2.calibNote(1, 4), " · 4 条线中有 1 条的近期参照仍在积累"],
@@ -1120,6 +1143,49 @@ function buildHeadlineFixtureData() {
         errors.push(`stalequote-closed(${lang}): closed row must not render staleQuote`);
       }
     } catch (e) { errors.push(`stalequote-closed render(${lang}): ${e.stack || e}`); }
+  }
+
+  // T33: a stale tier-1 row is named in the headline label, counts in the
+  // denominator, and does not raise the dark system banner.
+  for (const lang of ["en", "zh"]) {
+    global.document.cookie = "tremor_lang=" + lang;
+    setDATA(buildStaleFixtureData());
+    appendedNodes = [];
+    try {
+      render();
+      sweepForBadValues("stale-" + lang);
+      const Tl = T[lang];
+      const st = el("sysstatus");
+      if (st.className !== "sysstatus ok") {
+        errors.push(`stale(${lang}): expected sysstatus ok, got "${st.className}"`);
+      }
+      const label = plainText(el("count-label").innerHTML);
+      if (!label.includes(Tl.staleNote(LINES.find(l => l.id === "credit_spread").label[lang]))) {
+        errors.push(`stale(${lang}): stale line not named in label: ${JSON.stringify(label)}`);
+      }
+      if (label.includes(Tl.darkNote(1))) {
+        errors.push(`stale(${lang}): stale is not a dark`);
+      }
+      if (el("count-of").textContent !== "3") {
+        errors.push(`stale(${lang}): expected denominator 3, got ${el("count-of").textContent}`);
+      }
+      if (el("count-n").textContent !== "0") {
+        errors.push(`stale(${lang}): expected 0 unusual, got ${el("count-n").textContent}`);
+      }
+    } catch (e) { errors.push(`stale render(${lang}): ${e.stack || e}`); }
+  }
+  for (const lang of ["en", "zh"]) {
+    global.document.cookie = "tremor_lang=" + lang;
+    setDATA(buildOldStaleFixtureData());
+    appendedNodes = [];
+    try {
+      render();
+      const Tl = T[lang];
+      const label = plainText(el("count-label").innerHTML);
+      if (label.includes(Tl.statusLabel.stale) || label.includes("repeated observation")) {
+        errors.push(`stale-old(${lang}): an old-dated stale row must not be named: ${JSON.stringify(label)}`);
+      }
+    } catch (e) { errors.push(`stale-old render(${lang}): ${e.stack || e}`); }
   }
 
   // T32: the tier-2 watchlist is grouped into watch / context / control

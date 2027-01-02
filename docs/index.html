@@ -438,6 +438,7 @@ const T = {
     countLabel:"{n} / {m} readings unusual today",
     darkNote:n=>" · "+n+" line"+(n===1?"":"s")+" "+(n===1?"has":"have")+" no reading",
     closedNote:names=>" · market closed: "+names,
+    staleNote:names=>" · repeated observation (prior record retained): "+names,
     countQuestion:"How is this count made? ›",
     asOf:d=>"Record through "+d+" (China time)",
     panelTitle:"Readings over time",
@@ -499,6 +500,7 @@ const T = {
     countLabel:"今天有 {n}/{m} 条读数偏离各自近期记录",
     darkNote:n=>" · "+n+" 条线没有读数",
     closedNote:names=>" · 市场休市："+names,
+    staleNote:names=>" · 重复观测（沿用此前记录）："+names,
     countQuestion:"这个计数如何得出？›",
     asOf:d=>"记录截至 "+d+"（北京时间）",
     panelTitle:"读数随时间的变化",
@@ -798,6 +800,14 @@ function render(){
     return r&&r.date===last.date&&r.status==="closed";
   }).map(L=>L.label[lang]):[];
   const closedCount=closedNames.length;
+  // A stale line repeated its prior observation (no new source value); it is
+  // a real row in the denominator, not blind/dark, and is named here so the
+  // reader can tell an old observation from a fresh one.
+  const staleNames=last?TIER1.filter(L=>{
+    const rows=lines[L.id]||[]; const r=rows[rows.length-1];
+    return r&&r.date===last.date&&r.status==="stale";
+  }).map(L=>L.label[lang]):[];
+  const staleCount=staleNames.length;
   const comparableCount=Math.max(TIER1.length-blindCount-darkCount-closedCount,0);
   headlineDenominator=comparableCount;
   document.getElementById("count-of").textContent=comparableCount;
@@ -856,6 +866,7 @@ function render(){
            + (sourceDarkCount?`<span class="darknote">${T[lang].darkNote(sourceDarkCount)}</span>`:"")
            + (blindCount?`<span class="darknote">${T[lang].blindNote(blindCount)}</span>`:"")
            + (closedCount?`<span class="calibnote">${T[lang].closedNote(closedNames.join(", "))}</span>`:"")
+           + (staleCount?`<span class="calibnote">${T[lang].staleNote(staleNames.join(", "))}</span>`:"")
            + (calibN?`<span class="calibnote">${T[lang].calibNote(calibN,TIER1.length)}</span>`:""));
     document.getElementById("asof").textContent=T[lang].asOf(last.date);
   }
